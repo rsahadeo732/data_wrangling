@@ -1,0 +1,202 @@
+---
+title: "Week 3 Main Assignment"
+author: "Rishi Sahadeo"
+output: html_notebook
+---
+
+## Instructions
+
+You may use whatever resources you like for the following assignment, including working with others. The exception is while you can use AI tools to understand errors, you cannot use them to generate code for you
+(i.e., you can put the error message, but not your code, into the AI chat to get advice on what the message means).
+In any case, the work submitted must be your own, however, and not simply copied.
+
+
+## Set up
+First load some required packages and data frames. You can run the entire chunk by clicking on the green triangle below.
+
+
+```{r setup, include=FALSE}
+library(tidyverse)
+library(gapminder)
+
+countries_regions <- read_csv("countries_regions.csv")
+fertility_mortality <- read_csv("fertility_mortality.csv")
+gapminder_gini_expanded <- read_csv("gapminder_gini_expanded.csv")
+yellow_cab <- read_csv("yellow_tripdata_2025_01_26.csv.gz")
+taxi_zones <- read_csv("taxi_zone_lookup.csv")
+```
+
+
+## Data
+
+* You will work with the `gapminder` data frame, as well as a few more. Here are quick looks at each.
+
+```{r}
+gapminder |> glimpse()
+countries_regions |> glimpse()
+fertility_mortality |> glimpse()
+gapminder_gini_expanded |> glimpse()
+```
+
+## Problem 1
+
+* For this problem, please create a new data frame called `problem_1` by 
+1) joining the `gapminder` data frame and the `gapminder_gini_expanded` data frame in such a way that you include *all* observations from both data frames (using country and year as the primary keys---these will be chosen by default if you omit the `by` argument), and then
+2) adding the region of each country, by making an appropriate join with the `countries_regions` data frame. Be sure to use a join function such that you do not add rows that have only the region and not the gini variable.
+
+You can do the two steps as parts of a single pipe, or break it up into two parts. Your choice.
+
+Note: I suggest that you first run just your code for part (1), to make sure you are getting what you expect---there should be 47,091 rows and 7 columns---before moving on to part (2).
+
+
+```{r problem 1}
+problem_1 <- gapminder |>
+  full_join(gapminder_gini_expanded) |>
+  left_join(countries_regions, by = "country")
+problem_1
+```
+
+* If you were successful, the output from the code chunk below should be `47091     8`.
+
+```{r problem 1 check}
+dim(problem_1)
+```
+
+
+* Please run the following chunk, which will reduce your data frame `problem_1` to a data frame that has only countries with a region (e.g., region is not `NA`) and only the years included in the original `gapminder` data frame. 
+
+```{r}
+problem1_revised <- problem_1 |>
+  filter(!is.na(region),
+         year %in% gapminder$year)
+
+dim(problem1_revised)
+```
+
+
+## Problem 2
+
+* Starting with the data frame `problem1_revised`, please rename the variable `lifeExp` to `life_expectancy` and rename `gdpPercap` to `gdp_per_capita`. Hint: this should look familiar from the Week 1 slide on data frames.
+* Please name the resulting object `problem2`.
+
+```{r problem 2}
+problem2 <- problem1_revised |>
+  rename(life_expectancy = lifeExp,
+         gdp_per_capita = gdpPercap)
+```
+
+* If you were successful, the output of the code chunk below should have "life_expectancy" and "gdp_per_capita" in it (and should have neither "lifeExp" nor "lifeExp").
+
+```{r problem 2 check}
+names(problem2)
+```
+
+## Problem 3.
+
+* Please join the `problem2` and the `fertility_mortality` data frames into a new data frame called `problem3`. 
+* In doing so, please use a join such that `problem3` includes *only* observations that are in the `problem2` data frame, and *no* observations that are found only in the `fertility_mortality` data frame.
+
+```{r problem 3}
+problem3 <- problem2 |>
+  left_join(fertility_mortality, by = c("country", "year"))
+```
+
+* If you were successful, the output of the code chunk below should be `2160   10`.
+
+```{r problem 3 check}
+dim(problem3)
+```
+
+## Problem 4
+
+* Filter the `problem3` data frame so that only observations with `continent` equal to "Europe" are included and only with year equal to 2002.
+* Pipe the result to `ggplot()` and plot the points with `gdp_per_capita` on the x-axis and `infant_mortality` on the y-axis.
+* In the plot, color the points by the variable `region`. There are examples of something similar in the W1 first example.
+* Use the `xlab()` and `ylab()` functions so that the axis labels are better than just the variable names (`infant_mortality`, for example, is convenient within R but is a little ugly for an axis label).
+* In the code below, you'll see that I added `scale_x_log10()` and `scale_x_log10()` so that both axes are shown on a log10 scale.
+
+
+```{r}
+problem3 |>
+  filter(continent == "Europe", year == 2002) |>
+  ggplot(aes(x = gdp_per_capita, y = infant_mortality, color = region)) +
+  geom_point() +
+  xlab("GDP per capita") +
+  ylab("Infant mortality") +
+  scale_x_log10() +
+  scale_y_log10()
+```
+## Problem 5
+
+* The `yellow_cab` taxi data that we looked at last week has two variables, `PULocationID` and `DOLocationID` that indicate the pick up and drop off locations, respectively (if you're interested, you can find the full data dictionary at https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_yellow.pdf). However, they are given just as a numerical code.
+* The data frame `taxi_zones` has a variable `LocationID` that corresponds to those codes as well as the variable `Zone` that gives the name of the neighborhood.
+* For this problem, we'd like to make a table of the most common pickup neighborhoods.
+* In the code chunk below, please add code so that the resulting data frame includes the zone (that is, the name) of the pickup neighborhoods. 
+* Add a line to the pipe to rename the `Zone` variable to `pickup_zone`, so that it's clear that this is the pickup zone, not the drop-off zone. (Remember that in assignments—and email—I try to put R objects inside back ticks, but you only need them in your code when you are using illegal variable names.)
+
+```{r prob5a}
+problem5a <- yellow_cab |>
+  left_join(taxi_zones, by = c("PULocationID" = "LocationID")) |>
+  rename(pickup_zone = Zone)
+```
+
+* Now write another code chunk very similar to the chunk above, but this time adding the dropoff zone, calling it `dropoff_zone`
+
+```{r prob5b}
+problem5b <- problem5a |>
+  left_join(taxi_zones, by = c("DOLocationID" = "LocationID")) |>
+  rename(dropoff_zone = Zone)
+```
+
+* If you wrote your code correctly, the code chunk below should give results very similar to what's shown below it.
+
+```{r prob5b check}
+problem5b |>
+  count(pickup_zone, dropoff_zone, sort = TRUE)
+```
+
+```
+# A tibble: 8,509 × 3
+   pickup_zone               dropoff_zone                     n
+   <chr>                     <chr>                        <int>
+ 1 Upper East Side South     Upper East Side North          458
+ 2 Upper East Side North     Upper East Side South          420
+ 3 Upper East Side South     Upper East Side South          318
+ 4 Upper East Side North     Upper East Side North          305
+ 5 West Village              East Village                   292
+ ```
+ 
+ * Are there any zones that no one took a cab to (remember, that would be `DOLocationID`)? You can use a filtering join to find them.
+ 
+```{r prob5c}
+taxi_zones |> 
+  anti_join(yellow_cab, by = c("LocationID" = "DOLocationID"))
+```
+ If successful, the top of your output should look like this:
+ 
+ ```
+ # A tibble: 19 × 4
+   LocationID Borough       Zone                                          service_zone
+        <dbl> <chr>         <chr>                                         <chr>       
+ 1          2 Queens        Jamaica Bay                                   Boro Zone   
+ 2         44 Staten Island Charleston/Tottenville                        Boro Zone   
+ 3         58 Bronx         Country Club                                  Boro Zone   
+ 4         59 Bronx         Crotona Park                                  Boro Zone   
+ 5         84 Staten Island Eltingville/Annadale/Prince's Bay             Boro Zone   
+ 6         99 Staten Island Freshkills Park                               Boro Zone   
+ 7        103 Manhattan     Governor's Island/Ellis Island/Liberty Island Yellow Zone 
+ 8        104 Manhattan     Governor's Island/Ellis Island/Liberty Island Yellow Zone 
+ 9        105 Manhattan     Governor's Island/Ellis Island/Liberty Island Yellow Zone 
+10        109 Staten Island Great Kills                                   Boro Zone 
+```
+ 
+
+## Finishing up
+
+When you are done, be sure to select "Run All" from the "Run" menu (top right of the source code pane) to confirm that your code runs start to finish without errors. Besides modifying the code chunks, make sure you have replaced YOUR NAME HERE and YOUR ANSWER HERE appropriately. Be sure to sign the honor pledge below.
+
+Finally, be sure that you have saved your file in Posit Cloud (under the File menu of RStudio Cloud, not the File menu of your browser). Download the file to your own computer, and from there, upload the file to Canvas. There is no need to rename it---Canvas will add your name to it when we download it.
+
+On my honor, I have neither received nor given any unauthorized assistance on this assignment.
+
+Rishi Sahadeo

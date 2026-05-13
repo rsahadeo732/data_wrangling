@@ -1,0 +1,223 @@
+---
+title: "Week 10 Main Assignment"
+author: "Rishi Sahadeo"
+output: html_notebook
+---
+
+## Instructions
+
+You may use whatever resources you like for the following assignment, including discussing the problem with others. *Do not discuss specifics with others, and do not use AI except for interpreting error messages. Do not enter your own code into any AI service.* The work submitted must be your own and not simply copied. 
+
+### Set up
+First load the tidyverse, jsonlite, ggbeeswarm, and here packages in the code chunk below. (Don't load them anywhere else in this file.)
+
+```{r setup, include=FALSE}
+library(tidyverse)
+library(jsonlite)
+library(ggbeeswarm)
+library(here)
+```
+
+### Problem 1
+
+* For this section, you will need to get an API key. 
+    + Store it in a file called `api-keys.R` but *do not* submit that file.
+
+* First, get a free API key at http://www.omdbapi.com/apikey.aspx and save it in the `api-keys.R` file as `api.key.omdb`
+* The movie "Frankenstein" was made and remade in 1931, 1994, and 2025 (and many other times under different titles).
+* Please use the OMDB API to find the Metascore for each of these movies.
+    - It is perfectly acceptable for this assignment to write separate lines of code for each year, but if you feel you're really on top of things for the class I suggest writing a function to use to get your answers.
+    - You will want to look at the API documentation at http://www.omdbapi.com to see how to include the year in the request.
+* You should find that the original version has the highest Metascore of the three, namely 91.
+
+
+
+```{r Problem 1}
+source("api-keys.R")
+
+score <- function(title, year) {
+  url <- str_c(
+    "http://www.omdbapi.com/?apikey=", api.key.omdb,
+    "&t=", URLencode(title),
+    "&y=", year,
+    "&plot=short&r=json"
+  )
+  result <- fromJSON(url)
+  
+  tibble(
+    Title = result$Title,
+    Year = result$Year,
+    Metascore = result$Metascore
+  )
+}
+
+frank_1931 <- score("Frankenstein", 1931)
+frank_1994 <- score("Frankenstein", 1994)
+frank_2025 <- score("Frankenstein", 2025)
+
+bind_rows(frank_1931, frank_1994, frank_2025)
+```
+
+### Problem 2
+
+* The Apple iTunes Search API does not require a key.
+* The documentation page is at https://performance-partners.apple.com/search-api
+* In the next code chunk, form the url to get songs by Bad Bunny 
+    - Model your url on the example "To search for all Jack Johnson audio and video content and return only the first 25 items" in the documentation; however, change the limit to 200.
+* In addition, include terms in the url to set media to music and entity to song.
+    - Look at the examples in the documentation to see how to add to the url. 
+* Turn the response to the url from the server into a list.
+* Name the second element of the list `bb_songs`. 
+
+
+```{r Problem 2a}
+bad_bunny_url <- "https://itunes.apple.com/search?term=bad+bunny&media=music&entity=song&limit=200"
+
+bb_songs <- bad_bunny_url |>
+  fromJSON() |>
+  pluck(2)
+
+```
+
+* The code chunk below should give a result like this (the number may differ a little from when I ran my code):
+```
+  kind   n
+1 song 199
+```
+
+```{r Problem 2a check}
+bb_songs |> 
+  count(kind)
+```
+* However, if you take a look at
+
+```{r}
+bb_songs |> 
+  count(artistName)
+```
+
+you'll see that not every song includes Bad Bunny as an artist (in some, he's listed as featured, while for some, his name is part of the collection title).
+
+* Please use the chunk below to filter to just those songs for which `artistName` *includes* "Bad Bunny". Keep the resulting tibble name the same, namely `bb_songs`.
+
+```{r Problem 2b}
+bb_songs <- bb_songs |>
+  filter(str_detect(artistName, "Bad Bunny"))
+bb_songs |>
+  count(artistName)
+```
+
+
+* We will finish with a plot of the length of Bad Bunny's songs.
+* Song length (in milliseconds) is given by the variable `trackTimeMillis`, so please create a new variable  equal to `trackTimeMillis` divided by 1000.
+
+* Please use the code chunk below to make a plot of the track length by primaryGenreName that looks very much like the plot below.
+  - You can use `theme(legend.position = "none")` to get rid of the legend, since the colors are redundant with the x-axis labels.
+  - Your plot might differ a bit from mine, depending on changes to the Apple database. 
+
+
+![](bad-bunny.png)
+
+
+
+```{r Problem 2c}
+bb_songs |>
+  mutate(track_seconds = trackTimeMillis / 1000) |>
+  ggplot(aes(primaryGenreName, track_seconds, fill = primaryGenreName)) +
+  geom_boxplot() +
+  geom_jitter(width = 0.15, alpha = 0.6) +
+  labs(
+    x = "Genre",
+    y = "Track Length in Seconds",
+    title = "Length of Bad Bunny Songs by Genre"
+  ) +
+  theme(legend.position = "none",
+        axis.text.x = element_text(angle = 45))
+```
+
+
+### Problem 3
+
+* This problem involves using data stored in a database. 
+* For this problem, use R code, not SQL code (that is, let R communicate using SQL behind the scenes, as in this weeks lectures).
+* Begin by running the code chunk below, which establishes the connection to the database.
+
+```{r}
+con <- DBI::dbConnect(RSQLite::SQLite(), dbname = here("data", "w10-assignment.sqlite"))
+```
+
+* The database contains a table called `City` and another table called `Country`.
+* First, create objects in R that refer to (that is, point to) the database tables `City` and `Country`; I suggest using the names `city_r` and `country_r`.
+* Next, please join the City and Country tables on the code variable (known as `CountryCode` in City but `Code` in Country), to create a new table named `city_revised`, with variables corresponding to the cities, their countries, their continents, their regions, and the populations of the cities (but not the population of the country). 
+  - Do not stick with names like `Name.x` and `Name.y`; instead rename the variables to meaningful names.
+* You do not have to collect the data frame into R.
+* In the same code chunk, please print the first five rows of `city_revised` by order of decreasing population, using the `slice_max()` function.
+* Reminder: Variable names like `Name.x` and `Name.y` come about because `Name` is common to both data frames in the join, but they are not part of the `by` argument. The join leaves them both in but distinguishes them with the suffix.
+  - You can rename the variables before the join or after.
+
+
+```{r Problem 3a}
+city_r <- tbl(con, "city")
+country_r <- tbl(con, "country")
+
+city_revised <- city_r |>
+  inner_join(country_r, by = c("CountryCode" = "Code")) |>
+  transmute(
+    city = Name.x,
+    country = Name.y,
+    continent = Continent,
+    region = Region,
+    city_population = Population.x
+  )
+city_revised |>
+  slice_max(order_by = city_population, n = 5)
+```
+* Your code chunk above should give a result something like
+```
+# Source:   SQL [?? x 5]
+# Database: sqlite 3.51.2 [.../Week 10/data/w10-assignment.sqlite]
+  City            Country     Continent Region                    `City Population`
+  <chr>           <chr>       <chr>     <chr>                                 <dbl>
+1 Mumbai (Bombay) India       Asia      Southern and Central Asia          10500000
+2 Seoul           South Korea Asia      Eastern Asia                        9981619
+3 Shanghai        China       Asia      Eastern Asia                        9696300
+4 Jakarta         Indonesia   Asia      Southeast Asia                      9604900
+5 Karachi         Pakistan    Asia      Southern and Central Asia           9269265
+```
+
+* Finally, please create (and print to screen) a tibble that gives the median city population for each region and the number of cities in the region, ordered from largest to smallest median city population.
+
+
+```{r Problem 3b}
+city_revised |>
+  group_by(region) |>
+  summarize(
+    median_city_population = median(city_population, na.rm = TRUE),
+    n_cities = n()
+  ) |>
+  arrange(desc(median_city_population))
+```
+
+* The top of your result should look very much like 
+```
+# Source:     SQL [?? x 3]
+# Database:   sqlite 3.51.2 [.../Week 10/data/w10-assignment.sqlite]
+# Ordered by: ...
+   Region                    `Median City Population`     N
+   <chr>                                        <dbl> <int>
+ 1 Southern Africa                            221047     49
+ 2 Australia and New Zealand                  219761     25
+ ```
+
+* One thing to keep in mind is that a measure of median city population is going to be very dependent on the definition of "city."
+  - For example, did the people who collected the data consider Essex County, NJ, as part of New York City? Did they count New Brunswick as a city? (Not expecting you to answer these; just pointing out the issue.)
+
+## Finishing up
+
+* When you are done, be sure that you can knit your file to confirm that your code runs start to finish without errors. Besides modifying the code chunks, make sure you have replaced YOUR CODE HERE, YOUR NAME HERE, and YOUR ANSWER HERE appropriately. Be sure to sign the honor pledge below.
+
+* Finally, be sure that you have saved the final version of your file in Posit Cloud. Download the file to your own computer, and from there, upload the file to Canvas. 
+
+On my honor, I have neither received nor given any unauthorized assistance on this assignment.
+
+Rishi Sahadeo

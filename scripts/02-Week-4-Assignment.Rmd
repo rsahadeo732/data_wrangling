@@ -1,0 +1,232 @@
+---
+title: "Week 4 Main Assignment"
+author: "Rishi Sahadeo"
+output: html_notebook
+---
+
+
+## Instructions
+
+You may use whatever resources you like for the following assignment, including discussing the problem with others. *Do not discuss specifics with others, and do not use AI except for interpreting error messages.* The work submitted must be your own and not simply copied. 
+
+As a reminder, for the assignments I put variables, functions, and other R objects inside back ticks just to make them stand out from ordinary English words.
+
+Important note: Be sure to use methods from this course. Naturally, there's more than one way to write code to get a desired solution, but presumably you are taking this course to learn the methods of this course.
+
+
+## Set up
+
+The following chunk of course loads the tidyverse and other needed packages.
+```{r setup}
+library(tidyverse)
+library(vroom)
+library(writexl)
+library(WriteXLS)
+library(openxlsx)
+```
+
+
+### Problem 1
+
+* The file "311_Service_Requests_2026-01.csv.gz" contains information on every call in December 2024 to NYC's 311 number that included a request for services. Please read that data into R and name the resulting object `calls311`.
+
+```{r Problem 1a}
+calls311 <- vroom("311_Service_Requests_2026-01.csv.gz")
+problems(calls311)
+names(calls311)[37]
+```
+
+
+* The `calls311` dataset has a variable, `Created Date`, that indicates the date and time of the original call, but it has class character and not class POSIXct (that is, a date-time object). 
+```{r}
+calls311 |>
+  select(`Created Date`) |>
+  head()
+```
+
+* In the code chunk below, please convert the `Created Date` variable to class POSIXct by using a function from the `lubridate` package. If you get a warning of "formats failed to parse," then you have a mistake in your code.
+
+```{r Problem 1b}
+prob1b <- calls311 |>
+  mutate(`Created Date` = mdy_hms(`Created Date`))
+head(prob1b$`Created Date`)
+```
+
+* Now let's add a variable, `day_of_the_week`.  You can use the `wday()` function with the optional argument `label = TRUE` to get the day of the week from a date. This function was not discussed in lecture, so here's an example:
+
+```{r}
+Sys.time()
+
+Sys.time() |>
+  wday(label = TRUE)
+```
+
+* Use the code chunk below to create the `day_of_the_week` variable corresponding to `Created Date`, and then create a bar plot (use `geom_col()`---look back at the Miles per hour example in the Mental Quiz video) that shows the number of calls per day of the week.
+* Hint: To get the data in the right form for the plot, you can either use `count()` or a combination of `group_by()` and `summarize()`.
+
+```{r Problem 1c}
+prob1b |>
+  mutate(day_of_the_week = wday(`Created Date`, label = TRUE)) |>
+  count(day_of_the_week) |>
+  ggplot(aes(day_of_the_week, n)) +
+  geom_col()
+```
+* Your plot should indicate that Friday is the biggest day of the week for calls, and Sunday is the lowest day.
+* As an aside, use `geom_col()` when you have already aggregated the data, as I've asked you to do above. You can use `geom_bar()` when you want `ggplot()` to do the counting for you. I typically use `geom_col()` because I like the possibility of finer control over counting.
+
+
+* Now, please create a wide data frame with complaint type as rows and agency as columns. 
+  - To do so, first use the `count()` function with the two relevant variables, and use the optional argument `sort = TRUE` so that the most common combinations are at the top of the resulting tibble.
+
+
+```{r Problem 1d}
+prob1d <- prob1b |>
+  count(`Problem (formerly Complaint Type)`, Agency, sort = TRUE) |>
+  pivot_wider(
+    names_from = Agency,
+    values_from = n
+  )
+
+View(prob1d)
+
+```
+
+* Follow that with a function to reshape the data from long format to wide.
+```{r Problem 1e}
+prob1e <- prob1d |> 
+  pivot_longer(
+    cols = `Problem (formerly Complaint Type)`,
+    names_to = "Agency",
+    values_to = "n"
+  )
+
+prob1e
+```
+
+* Notice the NA's in the resulting data frame. This can come about when there are cells in the wide format that don't correspond to any rows in the long format.
+* Type `?pivot_wider` in the console, to bring up the help entry for the `pivot_wider()` function. Scroll down to the lines about the `values_fill` argument.
+* Please revise your code in the chunk above by using a `values_fill` argument to your code above so that there are 0's instead of NA's in the `prob1d` tibble.
+
+* Finally, use whatever function you prefer to write the data frame `prob1e` to an Excel file called "prob2e.xlsx".
+
+```{r Problem 1f}
+prob1d <- prob1b |>
+  count(`Problem (formerly Complaint Type)`, Agency, sort = TRUE) |>
+  pivot_wider(
+    names_from = Agency,
+    values_from = n,
+    values_fill = 0
+  )
+
+prob1e <- prob1d |>
+  pivot_longer(
+    cols = -`Problem (formerly Complaint Type)`,
+    names_to = "Agency",
+    values_to = "n"
+  )
+
+write_xlsx(prob1e, "prob2e.xlsx")
+```
+
+
+## Problem 2
+
+* For the second problem, let's change datasets. The small file "rutgers_majors.csv" comes from data on the College Scorecard site and shows the numbers of  graduating seniors in various majors; I don't know why there's the data for Rutgers includes only 2015 to 2020. (The names of majors correspond to those standardized by the US Department of Education, not the names used at Rutgers.)
+
+* In the code chunk below, please read the data from the file and name the resulting data frame `majors`. Use the console to take a look at the data.
+
+```{r Problem 2a}
+majors <- vroom("rutgers_majors.csv")
+
+glimpse(majors)
+```
+
+* We'd like to plot the popularity of different majors over time, but the data is in wide format; remember Jenny Bryan's point that it's easier to plot with tidy data. 
+  - First, restrict to the five most popular majors in 2020. You can use use `slice_max()` or a combination of `arrange()` and `head()` or `slice_head()`
+
+```{r Problem 2b}
+majors_top5 <- majors |>
+  slice_max(order_by = `2020`, n = 5)
+majors_top5
+```
+
+* Now put this in long format so that there is a separate row for each major-year combination.
+  - The resulting tibble should have variable names `field`, `year`, and `seniors`. 
+  - I've included a line of code that converts the `year` variable from character to integer.
+
+```{r Problem 2c}
+majors_top5_long <- majors_top5 |>
+  pivot_longer(
+    cols = `2015`:`2020`,
+    names_to = "year",
+    values_to = "seniors"
+  ) |>
+  mutate(year = as.integer(year))
+
+```
+
+* If you were successful, the output of the chunk below should look like:
+
+```
+# A tibble: 30 × 3
+   field                                        year seniors
+   <chr>                                       <int>   <dbl>
+ 1 Computer and Information Sciences, General.  2015     159
+ 2 Computer and Information Sciences, General.  2016     233
+ ```
+ 
+```{r Problem 2c check}
+majors_top5_long
+```
+ 
+
+* Please use the chunk below to plot the number of seniors in each major (y-axis) against year (x-axis), with different colors for the different majors. 
+  - This should be a single plot, not one plot per major.
+  - Use both points and lines.
+  
+```{r Problem 2d}
+majors_top5_long |>
+  ggplot(aes(year, seniors, color = field)) +
+  geom_line() +
+  geom_point()
+```
+  
+
+* The original wide format that the majors file was in is often convenient for people to read.
+* Now put convert the `majors_top5_long` data frame back to wide format, but now with one *row* per *year* and a separate variable for each *major*
+
+```{r Problem 2e}
+majors_top5_wide <- majors_top5_long |>
+pivot_wider(
+  names_from = field,
+  values_from = seniors
+)
+```
+* If you were successful, the output of the chunk below should look like:
+```
+# A tibble: 6 × 6
+   year Computer and Informa…¹ Human Resources Mana…² `Psychology, General.` `Biology, General.`
+  <int>                  <dbl>                  <dbl>                  <dbl>               <dbl>
+1  2015                    159                    482                    558                 372
+2  2016                    233                    478                    545                 391
+```
+```{r Problem 2e check}
+majors_top5_wide
+```
+
+Finally, write the `majors_top5_wide` data frame to a csv file called "majors_top5_wide.csv".
+
+```{r Problem 2f}
+write_csv(majors_top5_wide, "majors_top5_wide.csv")
+```
+
+
+## Finishing up
+
+When you are done, be sure to select "Run All" from the "Run" menu (top right of the source code pane) to confirm that your code runs start to finish without errors. Besides modifying the code chunks, make sure you have replaced YOUR NAME HERE and YOUR ANSWER HERE appropriately. Be sure to sign the honor pledge below.
+
+Finally, be sure that you have saved your file in Posit Cloud (under the File menu of RStudio Cloud, not the File menu of your browser). Download the file to your own computer, and from there, upload the file to Canvas. There is no need to rename it---Canvas will add your name to it when we download it.
+
+On my honor, I have neither received nor given any unauthorized assistance on this assignment.
+
+Rishi Sahadeo

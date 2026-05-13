@@ -1,0 +1,297 @@
+---
+title: "Week 8 Main Assignment"
+author: "Rishi Sahadeo"
+output: html_notebook
+---
+
+## Instructions
+
+
+You may use whatever resources you like for the following assignment, including discussing the problem with others. *Do not discuss specifics with others, and do not use AI except for interpreting error messages. Do not enter your own code into any AI service.* The work submitted must be your own and not simply copied. 
+
+ 
+
+### Set up
+In the code chunk below, please load the tidyverse, rvest, janitor, broom, and gapminder, babynames, and docxtractr packages.
+
+```{r setup, include=FALSE}
+library(tidyverse)
+library(rvest)
+library(janitor)
+library(broom)
+library(gapminder)
+library(babynames)
+library(docxtractr)
+
+glimpse(babynames)
+
+
+```
+
+
+
+
+### Problem 1
+
+* For this problem we will look at the frequency of the first initials of baby names.
+* Notice that I am asking you to create the code chunks---you can type the beginning and end manually, but you can also use the first menu item under Code.
+* Please create a code chunk, labeled Problem 1a, in which you create a new data frame called `baby_initial` that starts with the usual `babynames` data frame but 
+    - covers only the years from 1991 on,
+    - has a variable called `initial` that is just the first letter of the name (although it's possible to use a regular expression and `str_extract()` to do this, it is much simpler to just use the function in the `stringr` package that is written to get substrings),
+    - has a variable `total` that gives, in *millions*, the number of times, separately by each sex, that initial is used for a name.
+* The first row of `baby_initial` should look like `F	A	7.89997` for `sex`, `initial`, and `total`.
+
+```{r Problem 1a}
+baby_initial <- babynames |>
+  filter(year >= 1991) |>
+  mutate(initial = str_sub(name, 1, 1)) |>
+  group_by(sex, initial) |>
+  summarise(total = sum(n)/1000000)
+  
+
+```
+
+
+```{r Problem 1a check}
+baby_initial |>
+  head(n = 1)
+```
+
+
+
+* Next, please create a code chunk, labeled Problem 1b, in which you add a variable to `baby_initial` called `sound`, which is "vowel" when `initial` is A, E, I, O, U, or Y and "consonant" otherwise.
+  + Please use the `case_when()` function to do so.
+
+```{r Problem 1b}
+baby_initial_sound <- baby_initial |>
+  mutate(
+    sound = case_when(
+      initial %in% c("A", "E", "I", "O", "U", "Y") ~ "vowel",
+      TRUE ~ "consonant"
+    )
+  )
+glimpse(baby_initial_sound)
+```
+
+* Now please create a code chunk, labeled Problem 1c, in which you plot the popularity of each initial letter, using `geom_col()`.
+* Please make the *fill* color vary with the value of `sound`.
+* Please use `facet_wrap()` so that you get two side by side plots, one for each sex.
+
+```{r Problem 1c}
+baby_initial_sound |>
+  ggplot(aes(initial, total, fill = sound)) +
+  geom_col() +
+  facet_wrap(~ sex) +
+  labs(
+    title = "Popularity of Each Initial Letter",
+    x = "Initial",
+    y = "Total"
+  )
+
+  
+```
+
+* Finally, create a code chunk, labeled Problem 1d, in which you make a plot of the first initials of baby girls only (i.e., not boys).
+* In this plot, however, please sort the bars so that the highest bar is on the left and the lowest bar is on the right (the slides about factors have examples of doing something like this).
+* They should still have the fill color determined by whether the initial is a vowel or consonant.
+* Please include `scale_fill_brewer(type = "qual", palette = 3)` to change from the default colors (but feel free to change the values of `type` and `palette` if you prefer).
+
+```{r Problem 1d}
+baby_initial_sound |>
+  filter(sex == "F") |>
+  ggplot(aes(reorder(initial, -total), total, fill = sound)) +
+  geom_col() +
+  scale_fill_brewer(type = "qual", palette = 3) +
+  labs(
+    title = "First Initial of Baby Girls",
+    x = "Initials",
+    y = "Count"
+  )
+```
+
+### Problem 2
+
+* It's not uncommon in banking and related fields to write M for thousands and MM for millions, so that 6M means 6,000 and 7MM means 7,000,000 (confusingly, sometimes K and M are used for thousands and millions).
+* You will not see these abbreviations that much in spreadsheets, but you will see it in, say, Word documents.
+* The following code will read a table from the Word document "prob1.docx" and name the resulting data frame `prob1_tbl`.
+* Our goal is to rewrite the `balance` variable as actual numbers.
+
+```{r}
+prob2_tbl <- read_docx("prob1.docx") |>
+  docx_extract_tbl(tbl_number = 1) 
+
+prob2_tbl
+```
+
+
+Note that it will not be as simple as just using `as.numeric()` (which wouldn't even give us what we want for the second row) or `parse_number()` (which does not give us the values that we want for the third and fourth rows):
+
+```{r}
+prob2_tbl |>
+  mutate(balance = as.numeric(balance))
+
+prob2_tbl |>
+  mutate(balance = parse_number(balance))
+```
+* Instead, use a combination of `mutate()`, `case_when()` (including the .default argument), `str_detect()`, regular expressions, and `parse_number()` to multiply numbers ending in MM by one million and numbers ending in M by one thousand and replace each value in the variable `balance` with a number.
+
+
+```{r Problem 2}
+prob2_tbl |>
+  mutate(
+    balance = case_when(
+      str_detect(balance, "MM$") ~ parse_number(balance) * 1000000,
+      str_detect(balance, "M$") ~ parse_number(balance) * 1000,
+      .default = parse_number(balance)
+    )
+  )
+
+```
+
+
+* Your final result should look like the tibble below.
+
+```
+# A tibble: 4 × 2
+  ID    balance
+  <chr>   <dbl>
+1 1         -52
+2 2         987
+3 3       32000
+4 4     1200000
+```
+
+
+
+### Problem 3
+
+* The code below will create a tibble of vinyl record stores in New Jersey, taken from https://www.vinylworld.org/record-stores/new-jersey-united-states/. If you look at the webpage, you'll see that it's not a nice table, so my code below has a bit to do to get the data into a nice tibble. We'll learn how to write code like this after break.
+
+ 
+```{r}
+urls <- paste0("https://www.vinylworld.org/record-stores/new-jersey-united-states/", c("", "2/", "3/", "4/"))
+
+read_record_store_page <- function(url) {
+  page <- read_html(url)
+  
+  store_names <- page |>
+    html_elements("a") |>
+    html_text2() |>
+    str_trim() |>
+    discard(~ .x == "") |>
+    discard(~ str_detect(.x, "^(Vinyl World|Record Stores|Vinyl Deals|Preorders|Hot Releases|Next|Prev)$")) |>
+    discard(~ str_detect(.x, "^(facebook\\.com|instagram\\.com|notion\\.so|.*\\.com|.*\\.net|.*\\.store|.*\\.io)$")) |>
+    discard(~ str_detect(.x, "^(Record Shops|Preorder vinyl|Record Deals|New Releases|Jazz on Vinyl|Rock on Vinyl|Most Wanted|Most Collected|\\[email protected\\])$")) 
+  
+  addresses <- page |>
+    html_elements("li") |>
+    html_text2() |>
+    str_squish() |>
+    keep(~ str_detect(.x, ", NJ \\d{5}"))
+  
+  tibble(
+    store = store_names[seq_along(addresses)],
+    full_address = addresses
+  )
+}
+
+record_stores <- urls |>
+  map_dfr(read_record_store_page) |>
+  distinct() |>
+  arrange(store)
+```
+ 
+
+* You can see that the `record_stores` tibble has two variables, `store` and `full_address`. 
+
+```{r}
+record_stores |>
+  slice_sample(n = 3)
+```
+
+* In the code chunk below, please add two variables to `record_stores`, one called `town` that has the town for each record store and one called `zip` that has the ZIP code for each record store. You will want to use regular expressions to do so, and you may find it helpful to use `str_extract()` followed by `str_remove()`.
+
+```{r Problem 3a}
+record_stores <- record_stores |>
+  mutate(
+    town = str_extract(full_address, ", [^,]+, NJ") |>
+      str_remove("^, ") |>
+      str_remove(", NJ$"),
+    zip = str_extract(full_address, "\\d{5}")
+  )
+```
+
+```{r Problem 3a check}
+record_stores |> 
+  filter(store %in% c("Spina Records", "We B Vinyls", "Princeton Record Exchange"))
+```
+
+* If successful, your result from the code chunk above should look like
+```
+# A tibble: 3 × 4
+  store                     full_address                                 town          zip  
+  <chr>                     <chr>                                        <chr>         <chr>
+1 Princeton Record Exchange 20 S Tulane St, Princeton, NJ 08542, USA     Princeton     08542
+2 Spina Records             118 Easton Ave, New Brunswick, NJ 08901, USA New Brunswick 08901
+3 We B Vinyls               Fair Lawn, NJ 07410, USA                     Fair Lawn     07410
+```
+
+
+* We would like to add county to each entry. We'll scrape a page that has ZIP codes and counties; just run the chunk below.
+
+```{r}
+zips <- "List of All ZIP Codes in New Jersey.html" |>
+  read_html() |>
+  html_nodes("table") |>
+  html_table(fill = TRUE)
+
+zips <- zips[[1]]
+glimpse(zips)
+```
+
+* Please use the `zips` data frame to add County to the `record_stores`` data frame. *Do not add any other variables, and do not add any new rows.*
+```{r Problem 3b}
+record_stores <- record_stores |>
+  left_join(
+    zips |> select(`ZIP Code`, County),
+    by = c("zip" = "ZIP Code")
+  )
+  
+```
+
+
+* If you were successful, the code chunk below should give a result that starts like
+
+```
+# A tibble: 20 × 2
+   County                n
+   <chr>             <int>
+ 1 Bergen County        17
+ 2 Camden County        10
+ 3 Burlington County     5
+ 4 Middlesex County      5
+```
+
+```{r Problem 3b check}
+record_stores |> 
+  count(County, sort = TRUE)
+```
+
+* In R, as in any computer language, there's usually more than one way to do things. For practice, and not because it would be a good way to accomplish the task, please use `summarize()` and other functions to produce a tibble that looks exactly (same values, same order, just four rows) like the one above *without using `count()`.*
+
+```{r Problem 3c}
+record_stores |>
+  group_by(County) |>
+  summarize(n = n()) |>
+  arrange(desc(n), County) |>
+  slice(1:4)
+```
+
+
+## Finishing up
+
+* When you are done, be sure that you can knit your file to confirm that your code runs start to finish without errors. Besides modifying the code chunks, make sure you have replaced YOUR CODE HERE, YOUR NAME HERE, and YOUR ANSWER HERE appropriately. Be sure to sign the honor pledge below.
+
+On my honor, I have neither received nor given any unauthorized assistance on this assignment.
+
+Rishi Sahadeo

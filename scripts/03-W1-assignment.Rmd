@@ -1,0 +1,81 @@
+---
+title: "Week 1 Main Assignment"
+author: "Rishi Sahadeo"
+output: html_document
+---
+
+## Instructions
+
+*You may use whatever resources you like for the following assignment, including working with others.* The work submitted should be your own, however, and not simply copied.
+
+
+## Set up
+First load some required packages. You can run the entire chunk by clicking on the green triangle below.
+
+
+```{r setup, include=FALSE}
+library(tidyverse)
+library(babynames)
+```
+
+
+## Problem 1
+
+The code chunk below is the same as the first chunk in `02-first-example.Rmd`. Please modify it (including the title) to produce a plot that will answer the following question: If you are going to meet a woman named Donna and you know nothing about her, what is your best guess as to when she was born? 
+
+
+```{r, problem-1}
+babynames |> 
+ filter(name == "Donna", sex == "F") |>
+ ggplot(aes(year, n)) +
+ geom_line() +
+ ggtitle("Popularity of Name Donna")
+```
+ 
+Based on the plot, a woman named Donna was more likely born in 1960 than any other year. (Your answer should be correct within 5 years.)
+ 
+## Problem 2
+
+The code chunk below is the same as the first chunk in `02-first-example.Rmd`. Please modify it (including the title) to produce a plot that will answer the following question: Is a boy born in 2015 more likely to be named Quinn or Finn?  
+
+```{r, problem-2}
+babynames |> 
+ filter(year == 2015, name %in% c("Quinn","Finn"), sex == "M") |>
+ ggplot(aes(name, n, fill = name)) +
+ geom_col() +
+ ggtitle("Quinn or Finn in 2015")
+```
+
+Based on the plot, Finn is the more common of the two names for boys born in 2015.
+
+## Problem 3
+
+We saw how the name Taylor has changed in popularity for boys and girls. Please display a plot for another name, of your choice, that shows how a name switches in popularity by sex—that is, it used to be more popular for boys than girls, but it has now switched, or vice versa. The plot should look something like the Taylor plot in `02-first-example.Rmd`, although perhaps with a different range of years.
+
+The code chunk below is the same as the first chunk in `02-first-example.Rmd`. Please modify it (including the title) to produce the plot for this problem. Note: for this problem, if necessary, you can use a search engine to find a name that switches in popularity. However, be sure to confirm it; almost half of the names that Google's AI summary suggested did not actually show this phenomenon.  
+
+```{r, problem-3}
+babynames |> 
+ filter(name == "Stacy") |>
+ ggplot(aes(year, n, colour = sex)) +
+ geom_line() +
+ ggtitle("Popularity of Name Stacy between Male and Female")
+```
+ 
+ 
+## Finishing up
+
+When you are done, be sure to select "Run All" from the "Run" menu (top right of the source code pane) to confirm that your code runs start to finish without errors. Besides modifying the two code chunks, make sure you have replaced YOUR NAME HERE and YOUR ANSWER HERE appropriately. Be sure to sign the honor pledge below.
+
+Finally, be sure that you have saved your file in RStudio Cloud (under the File menu of RStudio Cloud, not the File menu of your browser). Then, in the Files pane, click the checkbox by the file named `03-main-assignment.Rmd` and choose "More" from the pane's menu, followed by "Export", to download the file to your own computer. From there, upload the file to Canvas. There is no need to rename it---Canvas will add your name to it when I download it.
+
+The downloading procedure can be a little confusing the first time---figuring it out is part of the assignment---so don't wait until the last minute.
+
+
+## Honor pledge
+
+On my honor, I have neither received nor given any unauthorized assistance on this quiz.
+Rishi Sahadeo
+
+### MT Problem 3: -2 it doesn't show the phenomenon of popularity switching; Stacy is always a more popular female name for all years in your graph. 
+### Score 8

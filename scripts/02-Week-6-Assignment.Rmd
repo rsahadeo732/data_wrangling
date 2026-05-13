@@ -1,0 +1,240 @@
+---
+title: "Week 6 Main Assignment"
+author: "Rishi Sahadeo"
+output: html_notebook
+---
+
+## Instructions
+You may use whatever resources you like for the following assignment, including discussing the problem with others. *Do not discuss specifics with others, and do not use AI except for interpreting error messages.* The work submitted must be your own and not simply copied. 
+
+As a reminder, for the assignments I put variables, functions, and other R objects inside back ticks just to make them stand out from ordinary English words.
+
+Important note: Be sure to use methods from this course. Naturally, there's more than one way to write code to get a desired solution, but presumably you are taking this course to learn the methods of this course.
+
+
+### Set up
+* First load some required packages. Feel free to load additional packages if you need them.
+
+```{r setup, include=FALSE}
+library(tidyverse)
+library(vroom)
+library(readxl)
+library(writexl)
+library(openxlsx)
+```
+
+### Problem 1
+
+* This problem involves using regular expressions to rewrite phone numbers in a common format.
+* First, load the tibble and take a look at it.
+
+```{r}
+load("prob1.RData")
+prob1.tbl
+```
+* Use a regular expression to pick out the ten digit phone numbers (area code, exchange, and final four digits).
+  + Use https://regex101.com to help you write the regular expression.
+* In the code chunk below, use your regular expression along with one of the `str_*()` functions to extract the phone numbers.
+  + No need to reformate them yet.
+  
+```{r problem 1a}
+phone_pattern <- "(?:(?:\\+?1[- .]?)|(?:00\\s*1\\s*))?\\(?([2-9][0-9]{2})\\)?[- .]?([0-9]{3})[- .]?([0-9]{4})"
+
+prob1.tbl |> 
+  pull(phone_raw) |> 
+  str_match(phone_pattern) |>
+  (\(m) str_c(m[,2], m[,3], m[,4]))()
+```
+  
+
+* Next adapt your regular expression so to pick out three capture groups, one each for area code, exchange, and final four digits. Again, I recommend working it out on https://regex101.com.
+
+* Use `mutate()`, `str_replace()`, your regular expression, and a new expression using the capture groups to create a new variable `phone` that contains the phone numbers in the format "area code-exchange-final four digits", with hyphens in between. 
+  + For example, if the original phone number is "(123) 456-7890", the new variable should be "123-456-7890".
+  + There should be no text before or after the number; no "My phone" or "my number".
+  + Remember that if you have `\1` in the regular expression you use in regex101, you'll need to write `\\1` within `str_replace()`.
+  + Note that "Can't remember" will be passed through to the `phone` variable.
+
+```{r problem 1b}
+phone_pattern <- "^.*(?:(?:\\+?1[- .]?)|(?:00\\s*1\\s*))?\\(?([2-9][0-9]{2})\\)?[- .]?([0-9]{3})[- .]?([0-9]{4}).*$"
+
+prob1.tbl |>
+  mutate(
+    phone = str_replace(phone_raw, phone_pattern, "\\1-\\2-\\3")
+  )
+```
+* Your result should look like
+```
+# A tibble: 8 × 2
+ phone_raw                 phone         
+ <chr>                 <chr>         
+ (719) 266-2837            719-266-2837  
+ 304.867.5309 is my number 304-867-5309  
+ My phone is 630 847 5241  630-847-5241  
+ Use 804-222-1111          804-222-1111  
+ 8004377950                800-437-7950  
+ Can't remember            Can't remember
+ 00 1 909 390 0003         909-390-0003  
+ +1-719-567-6742           719-567-6742  
+```
+
+### Problem 2.
+
+
+* The tab-separated file "Spotify Weekly Chart - United States - 2026:02:19.tsv" contains the Spotify top 200 tracks as of February 19, downloaded directly from a webpage. Notice that the first line has a note on it.
+* Please read the file to a tibble named `spotify_raw` and then use `glimpse()` take a look at the first few rows of the data frame.
+
+```{r problem 2a}
+spotify_raw <- vroom(
+  "Spotify Weekly Chart - United States - 2026:02:19.tsv", delim = "\t", skip = 1
+)
+
+spotify_raw |> 
+  glimpse()
+```
+
+* When I read in a file with many variables, I like to check the class of each variable. Of course, `glimpse()` shows the type, as does the output of printing a tibble, but sometimes it's nice to see just the classes.
+* Please use the function `map_chr()` to get the class (not the type) of each variable in `spotify_raw`. 
+
+```{r problem 2b}
+spotify_raw |>
+  map_chr(class)
+```
+
+* Your result should look like
+```
+             Pos               P+ Artist and Title              Wks               Pk             (x?)          Streams 
+       "numeric"      "character"      "character"        "numeric"        "numeric"      "character"        "numeric" 
+        Streams+            Total 
+       "numeric"        "numeric" 
+```
+
+* If I want to get, say, the median of several columns in a data frame, I will typically use `summarize()` along with `across()`. 
+* However, you can also do so with a map function.
+* Please use a map function to return a *vector* of the medians of (the non-missing values of) the variables `Streams`, `Streams+`, and `Total`. 
+
+```{r problem 2c}
+spotify_raw |>
+  select(Streams, `Streams+`, Total) |>
+  map_dbl(~ median(.x, na.rm =TRUE))
+```
+
+
+### Problem 3
+
+* Returning to the data, notice that the `Artist and Title` variable combines artist and title, separated by space hyphen space. (For entries like "Lady Gaga - Die With A Smile (w/ Bruno Mars)", the "(w/ Bruno Mars)" part is considered part of the title, not the artist.)
+* Please create a new data frame using regular expressions to create a variable `Artist` that contains only the artist's name and a variable `Title` that contains only the title of the track.
+* I can think of two different approaches.
+* First, you could use `str_extract()` to extract the artist and title separately, and then use `str_remove()` to get rid of the " - " in each case.
+  + Take advantage of the `^` and `$` anchors.
+* I recommend using https://regex101.com to help you write the regular expressions.
+
+```{r problem 3a}
+pattern_artist_title <- "^(.*?) - (.*)$"
+
+spotify1 <- spotify_raw |>
+  mutate(
+    Artist = str_match('Artist and Title', pattern_artist_title)[, 2],
+    Title = str_match('Artist and Title', pattern_artist_title)[, 3]
+  )
+spotify1
+
+```
+
+
+```{r}
+spotify1 |>
+  select(Pos, Artist, Title, `Artist and Title`) |>
+  head()
+```
+
+
+* Second, you could use `str_replace()` and no need for `str_remove()`.
+  + Take advantage of the `^` and `$` anchors.
+* You'll need to include the " - " in the pattern, but sure you don't end up leaving " - " in the artist's name or the title.
+  + Instead, take advantage of capture groups to put the artist and title in the replacement expression.
+
+
+```{r problem 3b}
+pattern_artist_title <- "^(.+?)\\s*[-–—]\\s*(.+)$"
+
+spotify2 <- spotify_raw |>
+  mutate(
+    Artist = str_replace(`Artist and Title`, pattern_artist_title, "\\1"),
+    Title  = str_replace(`Artist and Title`, pattern_artist_title, "\\2")
+  )
+spotify2
+```
+
+```{r}
+spotify1 |>
+  select(Pos, Artist, Title, `Artist and Title`) |>
+  head()
+```
+
+* Take a look at 
+```{r}
+spotify2 |> 
+  inner_join(spotify2, by = join_by(Pos, `Artist and Title`), suffix = c(".spotify1", ".spotify2")) |>
+  filter(Pos == 32) |>
+  select(`Artist and Title`, Artist.spotify1, Artist.spotify2, Title.spotify1, Title.spotify2)
+```
+* Most likely you do not have the correct name of "Fleetwood Mac" for the artist and "Dreams - 2004 Remaster" for the title.
+* The reason, something we didn't discuss in lecture, is that in regular expressions quantifiers like  *, +, ?, or {m,n} are *greedy*, meaning that they attempt to match the longest possible string.
+* To get *lazy* matching, you can follow the quantifier with a ?. For example, in the string "<em>Hello World</em>", the expression "<.*>" will match the entire string, while the expression "<.*?>" will match just the "<em>" and "</em>".
+
+* Now take advantage of lazy matching to rewrite one of your code chunks to get the correct artist and title for all of the tracks.
+
+```{r problem 3c}
+pattern_lazy <- "^(.+?)\\s*[-–—]\\s*(.+)$"
+
+spotify3 <- spotify_raw |>
+  mutate(
+    Artist = str_match(`Artist and Title`, pattern_lazy)[, 2],
+    Title  = str_match(`Artist and Title`, pattern_lazy)[, 3]
+  )
+
+
+spotify3 |>
+  filter(Pos == 32) |>
+  select(`Artist and Title`, Artist, Title)
+```
+
+* Please finish by writing a data frame, with just the `Artist`, `Title`, and `Streams` variables from `spotify3`, to an Excel file called "spotify.xlsx".
+```{r problem 3d}
+spotify3 |>
+  select(Artist, Title, Streams) |>
+  write_xlsx("spotify.xlsx")
+
+```
+
+### A (very) small reward.
+
+* If all went well the following code should give you a bar plot with the top 20 streams.
+
+```{r}
+spotify3 |>
+  slice_max(Streams, n = 20) |>
+  mutate(Title = fct_reorder(Title, Streams)) |>
+  ggplot(aes(Streams, Title)) +
+  geom_col(fill = "cadetblue") +
+  scale_x_continuous(labels = scales::comma) +
+  labs(y = NULL) +
+  theme_bw() +   
+  ggtitle("Spotify US Top 20 2026-02-19")
+```
+
+
+
+## Finishing up
+
+
+When you are done, be sure to select "Run All" from the "Run" menu (top right of the source code pane) to confirm that your code runs start to finish without errors. Besides modifying the code chunks, make sure you have replaced YOUR NAME HERE and YOUR ANSWER HERE appropriately. Be sure to sign the honor pledge below.
+
+Finally, *be sure* that you have saved your file in Posit Cloud (under the File menu of RStudio Cloud, not the File menu of your browser). Download the file to your own computer, and from there, upload the file to Canvas. There is no need to rename it---Canvas will add your name to it when we download it.
+
+*Be sure that you have uploaded the correct file.*
+
+On my honor, I have neither received nor given any unauthorized assistance on this assignment.
+
+Rishi Sahadeo

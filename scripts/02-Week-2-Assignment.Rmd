@@ -1,0 +1,192 @@
+---
+title: "Week 2 Main Assignment"
+author: "Rishi Sahadeo"
+output: html_notebook
+---
+
+## Instructions
+
+You may use whatever resources you like for the following assignment, including working with others. The exception is while you can use AI tools to understand errors, you cannot use them to generate code for you
+(i.e., you can put the error message, but not your code, into the AI chat to get advice on what the message means).
+In any case, the work submitted must be your own, however, and not simply copied.
+
+
+## Set up
+First, load the tidyverse packages and load two datasets. You can run the entire chunk by clicking on the green triangle below.
+
+
+```{r setup, include=FALSE}
+library(tidyverse)
+
+yellow_cab <- read_csv("yellow_tripdata_2025_01_26.csv.gz")
+restaurants <- read_csv("restaurant_inspections_2025.csv.gz",  guess_max = 10000)
+```
+
+
+## Problem 1
+
+The data for this problem is in the tibble `yellow_cab`, which consists of all yellow taxi cab trips in New York City on January 26, 2025. You can look at the data dictionary to get details about the variables.
+
+```{r}
+yellow_cab |>
+  glimpse()
+```
+
+* Please combine the following steps into a series of pipes:
+  + Calculate a new variable `tip_percentage` as `tip_amount`/`fare_amount` * 100
+  + Drop any row for which the fare is less than $5
+  + Keep only rows for which `payment_type` is 1 (meaning a credit card was used for payment)
+  + Drop all columns except `fare_amount`, `tip_amount`, and `tip_percentage`
+  + Sort by *decreasing* amounts of `tip_percentage`
+
+Note: I've put variables inside back ticks, but that's necessary in your code unless they are not legal variable names.
+
+```{r problem 1}
+yellow_cab |>
+  mutate(tip_percentage = tip_amount/fare_amount * 100) |>
+  filter(fare_amount >= 5, payment_type == 1) |>
+  select(fare_amount, tip_amount, tip_percentage) |>
+  arrange(desc(tip_percentage))
+```
+* If your code is correct, the start of the output should look similar to
+```
+# A tibble: 68,451 × 3
+   fare_amount tip_amount tip_percentage
+         <dbl>      <dbl>          <dbl>
+ 1         5.1       78.8          1545.
+ 2         7.2       80.9          1124.
+ ```
+
+(The exact numbers will be slightly different, since I've copied from the console, and tibbles that are printed in the console are formatted to make them easier to read.)
+
+## Problem 2
+
+The data for this problem is in the tibble `restaurants`, which contains data on New York City restaurant inspections in all of 2025. *Each row in the data corresponds to one violation at one restaurant.*
+
+```{r}
+restaurants |>
+  glimpse()
+```
+
+
+* Please combine the following steps into a series of pipes:
+  + Include only observations for which both `BORO` is Manhattan and `CRITICAL FLAG` is "Critical" (critical violations are those most likely to contribute to foodborne illness).
+  + Group the observations by `CAMIS`, which is a unique identifier of each establishment, `DBA`, which is the name of the restaurant, `BUILDING`, and `STREET`.
+  + Summarize the data by creating a new variable `total_violations` equal to the total number of violations at each restaurant
+  + Sort the data by the decreasing number of violations
+  + Show the 10 restaurants with the most violations by using `head()`
+  
+```{r problem 2}
+restaurants |>
+  filter(BORO == "Manhattan", `CRITICAL FLAG` == "Critical") |>
+  group_by(CAMIS, DBA, BUILDING, STREET) |>
+  summarize(total_violations = n(), .groups = "drop") |>
+  arrange(desc(total_violations)) |>
+  head(n = 10)
+```
+  * If your code is correct, the beginning of your result should look like
+```
+# A tibble: 10 × 5
+# Groups:   CAMIS, DBA, BUILDING [10]
+      CAMIS DBA                                          BUILDING STREET           total_violations
+      <dbl> <chr>                                        <chr>    <chr>                       <int>
+ 1 50111296 BIG WONG                                     67       MOTT ST                        31
+ 2 50139414 QAHWAH HOUSE                                 13       CARMINE ST                     25
+```
+  
+## Problem 3
+
+For this problem we return to the taxi dataset. 
+
+* Starting with `yellow_cab`, combine the following steps into a single series of pipes:
+  + Include only rows with `tip_amount` greater than zero.
+  + Group the rides by the number of passengers, `passenger_count`.
+  + For each category of the number of passengers, use `summarize()` to calculate the maximum `fare_amount` using the function `max()` and to find the total number of trips (that is, rows in the data frame) there are for each category.
+  + Inside the `summarize()` function, name the variables you are creating `largest fare` and `N`.
+  + Remember to end each line (other than the final line) with a pipe, and for stylistic reasons just use one function on each line.
+  
+```{r problem 3a}
+yellow_cab |>
+  filter(tip_amount > 0) |>
+  group_by(passenger_count) |>
+  summarize(`largest fare` = max(fare_amount), N = n())
+```
+
+If your code is correct, the result should look very similar to
+```
+# A tibble: 9 × 3
+  passenger_count `max fare`     N
+            <dbl>      <dbl> <int>
+1               0      184.    501
+2               1      352.  49033
+3               2      310.  10903
+4               3      150    2540
+5               4      160.   1301
+6               5       94.4   484
+7               6       95.4   242
+8               8       84       1
+9              NA       92.0  1518
+```
+
+Notice the peculiarity that there are fares with zero passengers. Note also the entry with `NA`, for "not available" or missing.
+
+Now combine your code from problem 1 and problem 3a to answer the question, what is the mean percentage tip by passenger count (with filtering for `tip_amount` greater than zero and `payment_type` equal to 1) ? Use `na.rm = TRUE` in your calculation.
+
+```{r problem 3b}
+yellow_cab |>
+  filter(tip_amount > 0, payment_type == 1, fare_amount >= 5) |>
+  mutate(tip_percentage = tip_amount/fare_amount * 100 )|>
+  group_by(passenger_count) |>
+  summarize(mean_tip_perc = mean(tip_percentage, na.rm = TRUE), .groups = "drop")
+```
+
+The top of your results should look similar to
+```
+# A tibble: 8 × 2
+  passenger_count mean_pct_tip
+            <dbl>        <dbl>
+1               0         27.5
+2               1         27.5
+3               2         26.5
+```
+You'll see that the tip percentage doesn't really vary by the number of passengers.
+
+Let's also take a quick look at those large tips by running the code chunk below.
+
+```{r}
+yellow_cab |> 
+  filter(tip_amount > 99) |> 
+  select(fare_amount, tip_amount, trip_distance, tpep_pickup_datetime, tpep_dropoff_datetime)
+```
+
+What is your speculation for how this very large tip came about? 
+The first 2 are latenight/early morning pick ups which could have been an error by the passenger. The other two might just be some really generous tippers.
+
+
+## Problem 4
+
+* Continuing with the `yellow_cab` dataset, please use the `slice_max()` function to find the observations with the three largest values of `trip_distance`. Use `select()` to include only the variables `trip_distance`, `fare_amount`, `tip_amount`, and `total_amount`.
+
+```{r problem 4a}
+yellow_cab |>
+  slice_max(trip_distance, n = 3, with_ties = FALSE) |>
+  select(trip_distance, fare_amount, tip_amount, total_amount)
+```
+
+* Continuing with the `yellow_cab` dataset, please use the `slice_min()` function to find the observations with the five smallest values of `fare_amount`. Use `select()` to include only the variables `trip_distance`, `fare_amount`, `tip_amount`, and `total_amount`.
+
+```{r problem 4b}
+yellow_cab |>
+  slice_min(fare_amount, n = 5, with_ties = FALSE) |>
+  select(trip_distance, fare_amount, tip_amount, total_amount)
+```
+* You can see that this dataset would require some cleaning before attempting any analysis.
+
+## Finishing up
+
+When you are done, be sure to select "Run All" from the "Run" menu (top right of the source code pane) to confirm that your code runs start to finish without errors. Besides modifying the two code chunks, make sure you have replaced YOUR NAME HERE and YOUR ANSWER HERE appropriately. Be sure to sign the honor pledge below.
+
+Finally, be sure that you have saved your file in Posit Cloud (under the File menu of Posit Cloud, not the File menu of your browser). Then, in the Files pane, click the checkbox by the file named `02-Week-2-Assignment.Rmd` and choose "More" from the pane's menu, followed by "Export", to download the file to your own computer. From there, upload the file to Canvas. There is no need to rename it---Canvas will add your name to it when I download it.
+
+On my honor, I have neither received nor given any unauthorized assistance on this assignment.
+Rishi Sahadeo

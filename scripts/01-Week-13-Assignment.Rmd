@@ -1,0 +1,196 @@
+---
+title: "Week 13 Main Assignment"
+author: "Rishi Sahadeo"
+output: html_notebook
+---
+
+## Instructions
+
+You may use whatever resources you like for the following assignment, including discussing the problem with others. *Do not discuss specifics with others, and do not use AI except for interpreting error messages. Do not enter your own code into any AI service.* The work submitted must be your own and not simply copied. 
+
+Before submitting, please click and hold the Preview button to change to "Knit to HTML" mode. You should be able to click the now-visible Knit button to knit the entire document.
+
+### Set up
+First load any required packages in the code chunk below. (Don't load them anywhere else in this file.)
+
+```{r setup, include=FALSE}
+library(DBI)
+library(RSQLite)
+library(here)
+library(tidyverse)
+library(tidycensus)
+library(leaflet)
+
+```
+
+
+
+### Problem 1
+
+* This problem involves writing SQL code that uses a subquery.
+* Run the code chunk below to connect to the Chinook database that we used in the Running SQL Code video.
+
+
+```{r}
+con1 <- DBI::dbConnect(RSQLite::SQLite(), dbname = here("data", "chinook.db"))
+
+```
+
+* Use the code chunk below to displace the InvoiceId, InvoiceDate, and Total columns for all invoices whose total is greater than the average total among all invoices.
+  - The reason you need a subquery is because of the part "whose total is greater than the average total among all invoices."
+  - Remember that SQL uses the function AVG(), not mean().
+* Please sort the results in order of InvoiceDate.
+
+
+
+```{sql prob 1, connection = con1, output.var = "prob1.df"}
+  SELECT InvoiceID, InvoiceDate, Total
+    FROM Invoices
+   WHERE Total > (
+    SELECT AVG(Total)
+    FROM Invoices
+   )
+ORDER BY InvoiceDate
+```
+
+* If successful, the start of the code chunk below should look like
+````
+    InvoiceId         InvoiceDate Total
+1           3 2009-01-03 00:00:00  5.94
+2           4 2009-01-06 00:00:00  8.91
+3           5 2009-01-11 00:00:00 13.86
+4          10 2009-02-03 00:00:00  5.94
+5          11 2009-02-06 00:00:00  8.91
+````
+
+
+```{r}
+prob1.df
+```
+
+Problem 2
+
+* The goal of the next problems is to make a choropleth map showing rental rate.
+* A complication is that the ACS does not have a variable for that, but it does have variables for the total population in owner-occupied housing, and the total population.
+	- From that, you'll be able to construct a variable for the percentage of the population that is in rental housing.
+* First, you need to get the data from ACS.
+* The code chunk below identifies the two variables that you will need.
+
+```{r}
+v2024_5 <- load_variables(year = 2024, dataset = "acs5") # Most recent available year
+
+v2024_5 |> 
+	filter(concept == "Sex by Age", 
+	label %in% c("Estimate!!Total:")) 
+
+v2024_5 |> 
+	filter(str_detect(label, "Owner"), label == "Estimate!!Total population in occupied housing units:!!Owner occupied:")
+```
+
+* In the code chunk below, use the `get_acs()` function to retrieve the data for the two variables you identified above for the state of New Jersey only, at the census tract level. 
+* Note that you will have to get a (free) API key from the Census Bureau; if you run your code without a key, the error message will give you instructions on getting one.
+
+
+```{r prob 2a}
+prob2a_data <- get_acs(
+  geography = "tract",
+  state = "NJ",
+  variables = c(
+    total_pop = "B01001_001",
+    owner_occup = "B25026_002"
+  ),
+  year = 2024,
+  survey = "acs5",
+  geometry = TRUE
+)
+
+
+```
+
+
+* In the code chunk below, please create a version of the dataset that has a new variable, called renting_proportion, that is 1 minus the proportion of the population that is in owner-occupied housing.
+* You will want to first reshape your data to do so.
+  - Hint 1: Think back to when we looked at the relative numbers of unique names of boys and girls for an example.
+  - Hint 2: Your coding will be simpler if you drop the `moe` variable from the prob1_data dataset, since we don't use it in any way.
+  
+
+```{r prob 2b}
+prob2b_data <- prob2a_data |>
+  select(-moe) |>
+  pivot_wider(
+    names_from = variable,
+    values_from = estimate
+  ) |>
+  mutate(
+    renting_proportion = 1 - (owner_occup / total_pop)
+  )
+```
+
+* If successful, the code chunk below should give you something like the following:
+
+````
+  GEOID       NAME                                                                        geometry B01001_001 B25026_002 renting_proportion
+  <chr>       <chr>                                                             <MULTIPOLYGON [°]>      <dbl>      <dbl>              <dbl>
+1 34001000100 Census Tract 1; Atlantic County; New Jersey (((-74.46816 39.36092, -74.46465 39.360…       2380       1141              0.521
+2 34001000200 Census Tract 2; Atlantic County; New Jersey (((-74.46781 39.34745, -74.46588 39.348…       3009       1711              0.431
+> 
+````
+
+
+```{r prob 2b check}
+prob2b_data |>
+  arrange(GEOID) |>
+  head(n = 2)
+
+```
+
+
+
+### Problem 3
+
+* Please create a choropleth map of your prob2b_data. Be sure to give the plot a suitable title, and be sure there are no reference lines of longitude or latitude.
+
+
+```{r prob 3}
+ggplot(prob2b_data) +
+  geom_sf(aes(fill = renting_proportion), color = NA) +
+  labs(
+    title = "Proportion of Population in Rental Housing Across NJ",
+    fill = "Renting\nProportion"
+  ) +
+  theme_void()
+```
+
+### Problem 4
+
+* Please create an interactive choropleth map of prob2b_data by taking using the leaflet package.
+* As in the lecture example, your map should include a popup that shows the county.
+
+```{r}
+prob2b_data <- prob2b_data |>
+  mutate(
+    county = str_extract(NAME, "[^;]+ County")
+  ) |>
+  sf::st_transform(4326)
+leaflet(prob2b_data) |>
+  addTiles() |>
+  addPolygons(
+    fillColor = ~colorNumeric("YlOrRd", renting_proportion)(renting_proportion),
+    fillOpacity = 0.7,
+    color = "white",
+    weight = 0.5,
+    popup = ~county
+  )
+```
+
+* If you are suprised by the bright yellow area in Burlington County, look up the location of Joint Base McGuire–Dix–Lakehurst.
+
+## Finishing up
+
+* When you are done, be sure that you can knit your file to confirm that your code runs start to finish without errors. Besides modifying the code chunks, make sure you have replaced YOUR CODE HERE, YOUR NAME HERE, and YOUR ANSWER HERE appropriately. Be sure to sign the honor pledge below.
+
+* Finally, be sure that you have saved the final version of your file in Posit Cloud. Download the file to your own computer, and from there, upload the file to Canvas. 
+
+On my honor, I have neither received nor given any unauthorized assistance on this assignment.
+
+Rishi Sahadeo

@@ -1,0 +1,268 @@
+---
+title: "Week 5 Main Assignment"
+author: "Rishi Sahadeo"
+output: html_notebook
+editor_options: 
+  chunk_output_type: inline
+---
+
+
+## Instructions
+
+This assignment is open everything, including notes, textbook, and whatever non-AI resources you might find on the web. However, **no interaction with other people or AI is allowed.** General questions on Piazza, like "what's the difference between `str_extract()` and `str_subset()` are okay, though. You may also copy an error message (just the error message, namely what's printed in red) to query ChatGPT or something similar for an explanation. If you have trouble or questions, please email buyske@stat.rutgers.edu or post privately on Piazza. Important note: be sure to use methods from this course.
+
+As a reminder, for the assignments I put variables, functions, and other R objects inside back ticks just to make them stand out from ordinary English words.
+
+Important note: Be sure to use methods from this course. Naturally, there's more than one way to write code to get a desired solution, but presumably you are taking this course to learn the methods of this course.
+
+
+## Set up
+
+The following chunk of course loads the tidyverse and other needed packages.
+```{r setup}
+library(tidyverse)
+library(vroom)
+```
+
+
+### Intro
+
+Most of this assignment is a review of the Weeks 1—4 material, but the last problem does address some of the Week 5 content. There will be more material from Week 5 in next week's assignment. Because much of this week's assignment builds on itself, if you get stuck on one part you might consider contacting me for some hints.
+
+### Problem 1
+
+* The file `unpopulation_dataportal_20260215112917.csv.gz` contains data on life expectancy for most countries and regions of the world, from 1950 to 2026. The data comes from the United Nations site, https://population.un.org/dataportal/ .
+  + You can find an explanation of how life expectancy is determined at https://ourworldindata.org/life-expectancy-how-is-it-calculated-and-how-should-it-be-interpreted .
+* The file `wealthy-countries-1980.csv` lists the five wealthiest countries in the world in 1980, based on GDP per capita standardized by what is known as purchasing power parity.
+  + If you're interested, you can find out more about purchasing power parity at https://en.wikipedia.org/wiki/Big_Mac_Index .
+* The file `countries_regions.csv` is similar to the one we used in Week 3.
+
+* Please begin by reading the data from these three files into R. 
+  + `wealthy-countries-1980.csv` starts with some commented out lines that you will want to skip. 
+    - You can figure out how many lines by clicking on the file in the Files pane of RStudio, and then clicking on "View file". 
+     - You could also click on the Terminal pane in RStudio, and then typing `head -n 5 wealthy-countries-1980.csv` to see the first 5 lines of the file.
+  + Reminder: don't use `read.csv()` in this course.
+
+```{r problem 1a}
+life_expectancies_raw <- vroom("unpopulation_dataportal_20260215112917.csv.gz")
+  
+wealthy_countries <- read_csv("wealthy-countries-1980.csv", skip = 2)
+
+countries_regions <- read_csv("countries_regions.csv")
+
+# or use read_csv() for any of these.
+```
+
+* Next, we'd like to clean up the life expectancy data, which will involve a number of steps. 
+  + First, we do not want to be dragging along a bunch of unneeded columns. 
+    - Please keep only the columns:
+      - Location, the country or region
+      - Iso3, the three-letter code for the country or region
+      - Time, despite the name, this is the year
+      - Sex, male or female
+      - Age, the age at which the life expectancy is calculated 
+      - Value, the remaining life expectancy in years.
+  + Next, please rename `Time`, and `Value` columns to `Year`, and `Remaining Life Expectancy`, respectively. 
+  + Next, create a new variable `Total Life Expectancy` that is the sum of `Age` and `Remaining Life Expectancy`. 
+    - This will be the life expectancy at birth conditional on surviving to the given age.
+  + Finally, please use a join to add the `Region` variable from the `countries_regions` data frame. 
+    - Do so in a way that doesn't add any rows to the life expectancy data frame, but drops any rows that don't have a corresponding value from the `countries_regions` data frame.
+* These are a lot of steps. You can do it all in a single multi-step pipe, or you can create create intermediate data frames. 
+  - If you do in via a single multi-step pipe, I strongly suggest that you work it out step by step, checking that the (intermediate) results looks the way you expect at each step.
+  
+```{r problem 1b}
+life_expectancies <- life_expectancies_raw |>
+  select(Location, Iso3, Time, Sex, Age, Value) |>
+  rename(
+    Year = Time,
+    `Remaining Life Expectancy` = Value
+  ) |>
+  mutate(
+    Age = as.numeric(Age),
+    `Remaining Life Expectancy` = as.numeric(`Remaining Life Expectancy`),
+    `Total Life Expectancy` = Age + `Remaining Life Expectancy`
+  ) |>
+  inner_join(
+    countries_regions |>
+      select(country, region), 
+    by = c("Location" = "country")
+  )
+life_expectancies
+```
+
+* If successful, the code below should give you results very similar to what's shown after the code chunk. 
+* Also, the dimension of `life_expectancies` should be 194,656 rows and 8 columns.
+
+```{r}
+life_expectancies |>
+  filter(Iso3 == "USA", Year == 2026, Age == 20)
+```
+
+
+```
+# A tibble: 2 × 8
+  Location                 Iso3   Year Sex      Age `Remaining Life Expectancy` `Total Life Expectancy` region          
+  <chr>                    <chr> <dbl> <chr>  <dbl>                       <dbl>                   <dbl> <chr>           
+1 United States of America USA    2026 Male      20                        58.1                    78.1 Northern America
+2 United States of America USA    2026 Female    20                        62.8                    82.8 Northern America
+```
+
+## Problem 2
+
+* Next, we'd like to plot the total life expectancy for women over time for the five wealthiest countries in 1980. 
+  + Please use a filtering join with the `wealthy_countries` data frame to filter the `life_expectancies` data frame to just those five countries. 
+  + Follow that with a line plot of total life expectancy over time, using color to distinguish the lines for different values of `Iso3`. 
+  + Don't forget that your plot should be just for women.
+* I've included a final line of code, `facet_wrap(~ Age)`, that creates a separate plot for each age. We'll learn how to use the function in a later week.
+    
+```{r problem 2}
+life_expectancies |>
+  semi_join(wealthy_countries, by = c("Location" = "Country")) |>
+  filter(Sex == "Female") |>
+  ggplot(aes(Year, `Total Life Expectancy`, color = Iso3)) +
+  geom_line() +
+  facet_wrap(~ Age)
+```
+* You should see eight plots, with much larger changes among countries for the age 0 cohorts than for the age 70 cohort.
+* Why are there only four countries in your plot?
+  - The file `wealthy-countries-1980.csv` includes the Soviet Union, but the life expectancy data does not include the Soviet Union, so that row is dropped by the filtering join.
+
+## Problem 3
+
+* Returning to the `life_expectancies` tibble, let's look at *male* life expectancy by region.
+* Our goal is to end up with a 13552 by 4 data frame that starts like 
+```
+   Age  Year region                     TLE
+  <dbl> <dbl> <chr>                     <dbl>
+1     0  1950 Australia and New Zealand  67.0
+2     0  1950 Caribbean                  55.2
+3     0  1950 Central America            42.3
+4     0  1950 Central Asia               49.3
+5     0  1950 Eastern Africa             38.6
+6     0  1950 Eastern Asia               42.2
+```
+* I've defined the `TLE` variable as the *median* of the `Total Life Expectancy` variable for each combination of `Age`, `Year`, and `region`. 
+  - Notice that this measure is not the same as if you calculated the life expectancy for everyone in each region.
+* Use the code chunk below to create such a data frame. If you get stuck, look back at the Five Verbs slides.
+
+```{r problem 3}
+life_expectancies_regions <- life_expectancies |>
+  filter(Sex == "Male") |>
+  select(Age, Year, region, `Total Life Expectancy`) |>
+  rename(TLE = `Total Life Expectancy`) |>
+  group_by(Age, Year, region) |>
+  summarize(
+    TLE = round(median(TLE, na.rm = TRUE), 1),
+    .groups = "drop"
+  )
+life_expectancies_regions
+```
+
+* After running the code below, click on the very faint "Zoom" button in the top right of the plot pane to see the plot more clearly.
+* Three aspects of the plots should be apparent:
+  1. There is far more variability in life expectancy for newborns than for older people, but there's also been the biggest increase for that cohort.
+  2. You can see the effect of the COVID-19 pandemic.
+  3. The purple line that dips between 1990 and 2010 is for Southern Africa; it corresponds to the HIV/AIDS crisis.
+
+```{r}
+life_expectancies_regions  |> 
+  ggplot(aes(Year, TLE, colour = region)) + 
+  geom_line() + 
+  facet_wrap(~Age)
+```
+
+## Problem 4
+
+
+
+* Now we'd like to save a copy of the life expectancy in a comma separated value file.
+* To make it easier for human eyes, it should be in wide format, with one column per age; the values in each column should correspond to `Total Life Expectancy`.
+* To avoid confusion, be sure to drop the `Remaining Life Expectancy` from the data before generating the wide format data frame.
+* As a new twist, after your code works, add the `names_prefix = "Age_"` argument (without back-ticks—I just use those to indicate code) so that the age-related column names look like `Age_0`, `Age_10`, etc.
+* In the first code chunk below, please create a data frame in wide format.
+
+```{r problem 4a}
+life_expectancies_wide <- life_expectancies |>
+  select(-`Remaining Life Expectancy`) |>
+  pivot_wider(
+    names_from = Age,
+    values_from = `Total Life Expectancy`,
+    names_prefix = "Age_"
+  )
+life_expectancies_wide
+```
+
+* If successful, the code below should give you results very similar to what's shown after the code chunk.
+
+```{r}
+life_expectancies_wide |> 
+  filter(Year %in% seq(1950, 2020, by = 10)) |>
+  head(n = 6)
+```
+```
+# A tibble: 6 × 13
+  Location Iso3   Year Sex    region          Age_0 Age_10 Age_20 Age_30 Age_40 Age_50 Age_60 Age_70
+  <chr>    <chr> <dbl> <chr>  <chr>           <dbl>  <dbl>  <dbl>  <dbl>  <dbl>  <dbl>  <dbl>  <dbl>
+1 Albania  ALB    1950 Male   Southern Europe  41.9   63.2   64.4   66.3   68.1   70.1   72.9   77.4
+2 Albania  ALB    1950 Female Southern Europe  47.3   65.6   67.0   68.9   70.9   72.4   74.2   78.1
+3 Albania  ALB    1960 Male   Southern Europe  54.0   69.8   70.3   71.0   71.8   73.0   75.4   79.1
+4 Albania  ALB    1960 Female Southern Europe  58.9   72.2   72.7   73.4   74.3   75.3   76.7   79.7
+5 Albania  ALB    1970 Male   Southern Europe  62.6   71.1   71.6   72.2   72.9   73.9   76.1   79.6
+6 Albania  ALB    1970 Female Southern Europe  67.9   75.3   75.7   76.3   77.0   77.8   79.1   81.6
+```
+* Notice the rapid change in the `Age_0` column, which is presumably due to rapid improvements in child mortality Albania in the 1950s.
+
+* Now save the wide tibble as a comma separated value file.
+
+```{r problem 4b}
+write_csv(life_expectancies_wide, "life_expectancies_wide.csv")
+```
+
+
+
+## Problem 5
+
+
+
+* The file "addresses.txt" contains a few mailing addresses.
+* Use `str_extract()` and a regular expression to extract *just* the 5 digit ZIP code from each address. 
+  - ZIP codes are written as either 5 digits or 5 digits followed by a hyphen followed by 4 digits; the latter is known as ZIP+4.
+  - ZIP codes are the very last part of a mailing address.
+
+* The code chunk below reads in the addresses as a string vector.
+
+
+```{r}
+addresses <- scan(file = "addresses.txt", sep = "\n", what = character())
+addresses
+```
+
+* Please write code that will return a vector that contains only the five digit ZIP codes. For the purposes of this problem, you can assume that any number that matches the pattern of a ZIP code is in fact a ZIP code; in an production environment, you would want to make sure that you were not picking up, say, a five digit street address. 
+
+
+```{r problem 5a}
+zip_code_5_digits <- str_extract(addresses, "([0-9]{5})(-[0-9]{4})?$") |>
+  str_extract("[0-9]{5}")
+zip_code_5_digits
+
+```
+
+* Please write code that will return a logical vector of length six that indicates which addresses have ZIP+4 versions of the ZIP code.
+  
+```{r problem 5b}
+zip_code_full <- str_detect(addresses, "[0-9]{5}-[0-9]{4}$")
+zip_code_full
+```
+
+
+## Finishing up
+
+When you are done, be sure to select "Run All" from the "Run" menu (top right of the source code pane) to confirm that your code runs start to finish without errors. Besides modifying the code chunks, make sure you have replaced YOUR NAME HERE and YOUR ANSWER HERE appropriately. Be sure to sign the honor pledge below.
+
+Finally, *be sure* that you have saved your file in Posit Cloud (under the File menu of RStudio Cloud, not the File menu of your browser). Download the file to your own computer, and from there, upload the file to Canvas. There is no need to rename it---Canvas will add your name to it when we download it.
+
+*Be sure that you have uploaded the correct file.*
+
+On my honor, I have neither received nor given any unauthorized assistance on this assignment.
+
+YOUR NAME HERE

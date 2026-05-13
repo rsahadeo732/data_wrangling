@@ -1,0 +1,377 @@
+---
+title: "Week 11 Main Assignment"
+author: "Rishi Sahadeo"
+output: html_notebook
+---
+
+## Instructions
+
+You may use whatever resources you like for the following assignment, including discussing the problem with others. *Do not discuss specifics with others, and do not use AI except for interpreting error messages. Do not enter your own code into any AI service.* The work submitted must be your own and not simply copied. 
+
+### Set up
+First load any necessary packages. Note that, among others, you will need the tidytext and gutenbergr packages.
+
+```{r setup}
+library(tidytext)
+library(gutenbergr)
+library(tidyverse)
+library(rvest)
+library(lubridate)
+
+```
+
+### Problem 1
+
+* You are going to create a function to download a book from Project Gutenberg and make a sentiment plot. You can get most of the code from this week's slides, so the point of the problem is to successfully turn that code into a set of functions.
+* The idea will be to write a set of small functions that do one thing each, and then combine them into a larger function that does the whole process.
+* First, however, we need a function to show the IDs for books based on the title.
+* The `gutenbergr` package includes a tibble called `gutenberg_works` that has the title and ID for many books. Please write a function called `get_book_id` that takes a title as the argument and returns a tibble showing all matches. The resulting tibble should have only the variables `title`, `author`, and `gutenberg_id`.
+  - Your user may not know the full title of a book (for example, "Frankenstein" versus "Frankenstein; Or, The Modern Prometheus"), so you should use `str_detect` to find partial matches.
+  - Call the argument of your function `partial_title` to emphasize this issue.
+  - We are only interested in English books, so please filter so that `language` is equal to "en".
+  - We are also only interested in books that have downloadable text, so please filter so that `has_text` is true.
+* When you try out your function, remember that Project Gutenberg only has books that are copyright-free.
+
+```{r prob 1a}
+get_book_id <- function(partial_title){
+  gutenberg_works() |>
+    filter(str_detect(title, 
+                      regex(partial_title, ignore_case = TRUE)), # Note how I used regex() so that case doesn't matter
+           language == "en", 
+           has_text) |>
+    select(title, author, gutenberg_id)
+}
+
+```
+
+* If successful, the following code should give a result very much like
+
+```
+# A tibble: 2 × 3
+  title                                   author                       gutenberg_id
+  <chr>                                   <chr>                               <int>
+1 Frankenstein; or, the modern prometheus Shelley, Mary Wollstonecraft           84
+2 Frankenstein; Or, The Modern Prometheus Shelley, Mary Wollstonecraft        20038
+```
+
+```{r prob 1a check}
+get_book_id("Frankenstein")
+```
+
+
+* Now write a function that takes a `gutenberg_id` as an argument, downloads the book, and adds variables for line number and chapter. 
+* Call the function `get_book`.
+* Be sure to include the argument `meta_fields = "title"` in the call to `gutenberg_download()` so that the title is included in the download.
+
+
+```{r prob 1b}
+get_book <- function(gutenberg_id){
+  gutenberg_download(gutenberg_id, meta_fields = "title") |>
+    mutate(
+      linenumber = row_number(),
+      chapter = cumsum(str_detect(text, "(?i)^chapter [0-9ivxlc]"))
+    ) |>
+    select(text, linenumber, chapter)
+}
+```
+
+* If successful, the code chunk below should give a result starting with 
+
+
+```
+# A tibble: 7,357 × 3                                                                                                                        
+   text                                      linenumber chapter
+   <chr>                                          <int>   <int>
+ 1 "Frankenstein;"                                    1       0
+ 2 ""                                                 2       0
+ 3 "or, the Modern Prometheus"                        3       0
+ 4 ""                                                 4       0
+ 5 "by Mary Wollstonecraft (Godwin) Shelley"          5       0
+ 6 ""                                                 6       0
+ 7 ""                                                 7       0
+ 8 " CONTENTS"                                        8       0
+ 9 ""                                                 9       0
+10 " Letter 1"                                       10       0
+```
+
+```{r prob 1b check}
+get_book(84)
+```
+
+* The next step is to get the sentiment of the book. Please write a function called `book_to_sentiment` that takes a data frame (such as the result of `get_book(84)` ) as its argument and returns a tibble showing the sentiment of the book by "index" (aka page number).
+* Include an argument `filter_words`, with a default value of `NULL`, that allows the user to filter out certain words from the sentiment analysis.
+* In the slides, I filtered to exclude text from before the first chapter. The function user may not always want to do so, so please include an argument `chapter_start`, with a default value of 1, that filters so that the value of the variable `chapter` is greater or equal to the argument `chapter_start`.
+
+```{r prob 1c}
+book_to_sentiment <- function(book_df, filter_words = NULL, chapter_start = 1){
+  book_words <- book_df |>
+    filter(chapter >= chapter_start) |>
+    unnest_tokens(word, text)
+  
+  if(!is.null(filter_words)) {
+    book_words <- book_words |>
+      filter(!(word %in% filter_words))
+  }
+  
+  book_words |>
+    inner_join(get_sentiments("bing")) |>
+    count(index = linenumber %/% 80, sentiment) |>
+    pivot_wider(
+      names_from = sentiment,
+      values_from = n,
+      values_fill = 0
+    ) |>
+    mutate(sentiment = positive - negative)
+}
+```
+
+* If successful, the code chunk below should give a result starting with
+
+```
+# A tibble: 85 × 4
+   index negative positive sentiment
+   <dbl>    <int>    <int>     <int>
+ 1     7        3        5         2
+ 2     8       35       51        16
+ 3     9       25       45        20
+ 4    10       26       63        37
+ ```
+
+
+```{r prob 1c check}
+book_to_sentiment(get_book(84))
+```
+
+* If, when you run the `prob 1c check` code chunk, there is no result shown, remember that for a function, you do not want to finish the function with an assignment. Instead, it should finish as if you were printing to the screen.
+
+* Now, please write a function that takes a tibble, such as that generated by `book_to_sentiment()`, and makes a nice plot of the sentiment of the book. Call the function `plot_sentiment`. 
+* In the function, please include an optional argument `span` with a default value of `0.10` that allows the user to adjust the smoothness of the line in the plot.
+* Please also include an optional argument `title` with a default value of `NULL` that allows the user to add a title to the plot.
+
+
+
+```{r prob 1d}
+plot_sentiment <- function(sentiment_df, span = 0.10, title = NULL) {
+  plot <- sentiment_df |>
+    ggplot(aes(index, sentiment)) +
+    geom_line() +
+    geom_smooth(span = span, se = FALSE)
+  
+  if(!is.null(title)) {
+    plot <- plot + ggtitle(title)
+  }
+  
+  plot
+}
+```
+
+
+* If successful, the code chunk below should give a plot of the sentiment of the novel Frankenstein.
+```{r prob 1d check}
+plot_sentiment(book_to_sentiment(get_book(84)), 
+               title = gutenberg_metadata |> 
+                 filter(gutenberg_id == 84) |> 
+                 pull(title))
+
+```
+
+* Finally, write a function called `book_sentiment_plot` that combines all of the functions you have written so far. The function should take a take the id as an argument and return a plot of the sentiment of the book, complete with book title as the title of the plot.
+* Within this function, use the functions that you've created above, rather than copy and pasting the actual code from those functions.
+```{r prob 1e}
+book_sentiment_plot <- function(book_id, filter_words = NULL, chapter_start = 1, span = 0.10) {
+  book_df <- get_book(book_id)
+  sentiment_df <- book_to_sentiment(book_df,
+                                    filter_words = filter_words,
+                                    chapter_start = chapter_start
+                                    )
+  
+  title <- gutenberg_metadata |>
+    filter(gutenberg_id == book_id) |>
+    pull(title)
+  
+  plot_sentiment(sentiment_df, span = span, title = title)
+}
+```
+
+* If successful, the code chunk below should give a plot of the sentiment of the novel The Great Gatsby.
+```{r prob 1e check}
+book_sentiment_plot(64317, chapter_start = 0)
+```
+
+* One last bit of code. Use the `map()` function to map your `book_sentiment_plot` function onto the given vector. If successful, you should get sentiment plots for three of the Sherlock Holmes novels.
+
+```{r prob 1f, message = FALSE, warning = FALSE}
+c(244, 2097, 2852) |> 
+  map(book_sentiment_plot)
+```
+
+
+### Problem 2
+
+* The goal for this part of the assignment is to make a version of the plot at https://datagraver.com/kyoto-full-flowering-day-cherry-blossom-since-year-812/
+* The webpage at http://atmenv.envi.osakafu-u.ac.jp/aono/kyophenotemp4/ has the first flowering date of cherry trees in Kyoto going back to the year 812(!). The dates have been converted to the Gregorian calendar.
+* The two codes chunks below will get (most of) the data. 
+  - First, we scrape the information from https://web.archive.org/web/20250214112552/http://atmenv.envi.osakafu-u.ac.jp/aono/kyophenotemp4/ . 
+  - Unfortunately, the table on that page is not coded in html table. 
+  - The approach taken I've taken for you is to pull out the page element, save it as a text file, and then read the file using `read_fwf()`, which is used for fixed width fields.
+* You can ignore any warning about parsing issues (they result from lots of missing data).
+* (I added `cache = TRUE` to the chunk below so as not to repeatedly scrape the page while I was working on this.)
+
+```{r scrape data, cache = TRUE}
+"https://web.archive.org/web/20250214112552/http://atmenv.envi.osakafu-u.ac.jp/aono/kyophenotemp4/" |>
+  read_html() |>
+  html_element("pre") |>
+  html_text2()  |> 
+  cat(file = "kyoto.txt")
+```
+
+```{r read data}
+kyoto <- read_fwf(file = "kyoto.txt", skip = 26)
+names(kyoto) <- c("station", "year", "x3", "first_flowering_date", "full_flowering_date", "work", "type", "reference")
+```
+
+* The code chunk below fixes a value that does not read correctly.
+* Please add code that defines the variables `Month` and `Day` based on the `full_flowering_date` variable,
+  renames the variable `year` to `Year`, and keeps only the `Year`, `Month`, and `Day` variables. 
+
+```{r}
+kyoto <- kyoto |>
+  mutate(full_flowering_date = case_when(
+    year == 2017 ~ "0409",
+    .default = full_flowering_date
+  ),
+  Month = str_sub(full_flowering_date, 1, 2),
+  Day = str_sub(full_flowering_date, 3, 4)
+  ) |>
+  rename(Year = year) |>
+  select(Year, Month, Day)
+
+```
+
+
+* Now, please drop any row for which `Day` is `NA` and also drop any year before 1001 (just to keep things simpler for ourselves); keep the revised dataset in a data frame named `blossoms`.
+* Next, please add a new variable named `bloom_date`---construct it using `paste`, `str_glue`, or `str_c`, along with a function from the `lubridate` package---that contains the date of the first day of full bloom. It should have class Date.
+* Finally, add another new variable, `Day of the Year`, by applying the function `yday()` from the `lubridate` package to `bloom_date`.
+
+
+```{r prob 2a}
+blossoms <- kyoto |>
+  filter(!is.na(Day), Year >= 1001) |>
+  mutate(
+    bloom_date = ymd(str_c(Year, Month, Day, sep = "-")),
+    `Day of the Year` = yday(bloom_date)
+  )
+```
+
+* The code chunk below should give the following result (note the values in the row describing the data types):
+```
+# A tibble: 2 × 5
+   Year Month Day   bloom_date `Day of the Year`
+  <dbl> <chr> <chr> <date>                 <dbl>
+1  1004 04    26    1004-04-26               117
+2  1006 04    10    1006-04-10               100
+```
+
+```{r prob 2a check}
+blossoms |>
+  slice(1:2)
+```
+* The four most recent dates are missing: March 30, 2022, March 24, 2023, April 5, 2024, and April 4, 2025. (The 2026 date is presumably past, but not yet posted by Yasuyuki Aono.)
+
+* Make a tibble (name it `recent`) with just four rows, and two variables, the year and `bloom_date`.
+* Next, use the `yday()` function to add the `Day of the Year` variable.
+
+```{r prob 2b}
+recent <- tibble(
+  Year = c(2022, 2023, 2024, 2025),
+  bloom_date = ymd(c("2022-03-30", "2023-03-24", "2024-04-05", "2025-04-04"))
+) |>
+  mutate(`Day of the Year` = yday(bloom_date))
+recent
+```
+
+* Use the chunk below to combine the two data frames using the function `bind_rows()`.
+
+```{r prob 2c}
+blossoms2 <- bind_rows(blossoms, recent)
+
+tail(blossoms2, n = 5)
+```
+
+* The output of the chunk should look like
+
+```
+# A tibble: 5 × 5
+   Year Month Day   bloom_date `Day of the Year`
+  <dbl> <chr> <chr> <date>                 <dbl>
+1  2021 03    26    2021-03-26                85
+2  2022 NA    NA    2022-03-30                89
+3  2023 NA    NA    2023-03-24                83
+4  2024 NA    NA    2024-04-05                96
+5  2025 NA    NA    2025-04-04                94
+```
+
+
+* Now please make a plot of these points, along with a smooth. 
+    - Use optional argument `span = .10` inside the smoothing function so as to better see the fluctuations.
+* Make the smooth red and make all the points pink.
+* Name (that is, using `<-`) the resulting plot as `base_plot`, and then display it by typing `base_plot` on a separate line.
+
+```{r prob 2d}
+base_plot <- blossoms2 |>
+  ggplot(aes(Year, `Day of the Year`)) +
+  geom_point(color = "pink") +
+  geom_smooth(span = .10, se = FALSE, color = "red")
+
+base_plot
+```
+
+* Now, please create a new data frame called `extremes`, from `blossoms2`, by filtering to include just those observations where `Day of the Year` is strictly greater than 120 or strictly less than 90. It should have 14 rows.
+* Starting with `base_plot`, plot the observations from `extremes` with "deeppink" for the color of the points.
+    - You will only need to add a `geom_point()` expression (with appropriate arguments) to `base_plot`; do not include all of the earlier code such as `ggplot()`.
+
+```{r prob 2e}
+extremes <- blossoms2 |>
+  filter(`Day of the Year` > 120 | `Day of the Year` < 90)
+base_plot +
+  geom_point(color = "deeppink", data = extremes)
+```
+
+* Recycling your code in problem 2e, add a label to the 14 points using `geom_text_repel()`, from the `ggrepel` package. The label should be the value of the variable `Year`.
+* Please also add a title to the plot, and please add `theme_bw()`
+
+```{r prob 2f}
+base_plot +
+  geom_point(color = "deeppink", data = extremes) +
+  ggrepel::geom_text_repel(aes(label = Year), data = extremes) + # or use library(ggrepel) up at the top and geom_text_repel() here
+  ggtitle("Full-flowering Day of Cherry Blossoms Kyoto, Japan") + 
+  theme_bw()
+```
+* Incidentally, Branch Brook Park in Newark has the largest collection of cherry blossom trees in the US,  https://branchbrookpark.org/cherryblossoms.html .
+
+
+* For a final plot, please use the code chunk below to make single plot of `Day of the Year` with separate facets for each century. 
+  - You should use `geom_histogram()` to create histograms (do *not* use the base R function `histogram()`). 
+  - Please make the solid color of the bars in each panel vary by century. 
+  - I suggest also using the optional argument `scales = "free_y"` when you call the function that creates the facets.
+  - You can ignore any message about binwidth.
+  - Please change the theme to something different from the default.
+
+
+```{r prob 2g}
+blossoms2 |>
+  mutate(Century = ceiling(Year / 100),
+         century_label = str_c(Century, "th century")) |>
+  ggplot(aes(`Day of the Year`, fill = century_label)) +
+  geom_histogram() +
+  facet_wrap(~ Century, scales = "free_y") +
+  theme_bw()
+```
+
+## Finishing up
+
+* When you are done, be sure to select "Run All" from the "Run" menu (top right of the source code pane) to confirm that your code runs start to finish without errors. Besides modifying the code chunks, make sure you have replaced YOUR CODE HERE, YOUR NAME HERE, and YOUR ANSWER HERE appropriately. Be sure to sign the honor pledge below.
+
+On my honor, I have neither received nor given any unauthorized assistance on this assignment.
+
+Rishi Sahadeo

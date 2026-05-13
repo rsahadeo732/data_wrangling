@@ -1,0 +1,344 @@
+---
+title: "Week 9 Main Assignment"
+author: "Rishi Sahadeo"
+output: html_notebook
+---
+
+## Instructions
+
+You may use whatever resources you like for the following assignment, including discussing the problem with others. *Do not discuss specifics with others, and do not use AI except for interpreting error messages. Do not enter your own code into any AI service.* The work submitted must be your own and not simply copied. 
+
+### Set up
+In the code chunk below, please load the tidyverse, rvest, and janitor packages.
+
+```{r setup, include=FALSE}
+library(tidyverse)
+library(rvest)
+library(janitor)
+```
+
+
+### Problem 1
+
+* The web page https://en.wikipedia.org/wiki/List_of_municipalities_in_New_Jersey has three tables, the first of which lists every municipality in New Jersey, all 564 of them.
+* For this problem, you will scrape those tables and clean up the first of them. It will help if you take a look at the web page as you work through this problem.
+* The code chunk below scrapes all three tables into a list, called `nj_municipalities_list`, of tibbles.
+
+```{r}
+nj_municipalities_list <- "https://en.wikipedia.org/wiki/List_of_municipalities_in_New_Jersey" |>
+  read_html() |>
+  html_table()
+```
+
+* In the code chunk below, please save the first list element as a separate R object, giving it the name nj_municipalities.
+
+```{r prob 1a}
+nj_municipalities <- nj_municipalities_list[[1]]
+```
+
+* The code chunk below should give the result `565  11`
+
+```{r prob 1a check}
+dim(nj_municipalities)
+```
+
+* There is a lot of cleaning to do on this tibble. We will step through the process.
+
+* First, clean up the names to get rid of the "[1]", "[2]", etc., in the column names of nj_municipalities.
+  - You can do this with regular expressions or with a package and function written for that purpose.
+  - The resulting names can be fully legal R variable names or they can include spaces, parentheses, and other "illegal" characters.
+
+```{r prob 1b}
+nj_municipalities <- nj_municipalities |>
+  clean_names()
+
+nj_municipalities
+```
+
+* Now get rid of the first row, since that is really a second header row and not part of the contents. Keep nj_municipalities as the object name.
+
+```{r prob 1c}
+nj_municipalities <- nj_municipalities[-1, ]
+
+nj_municipalities
+```
+
+* If you look at the tibble, you'll see that there are seven columns that are basically numbers. Some of them include commas, one has percentage signs, one has units, and one has notes. 
+* In the code chunk below, please use the `across()` and `parse_number()` functions together to convert all seven columns to columns of numbers. (For population density, you'll get just the first number, corresponding to the density per square mile.)
+
+```{r prob 1d}
+nj_municipalities <- nj_municipalities |>
+  mutate(across(c(population_2020_1,
+                  population_2010_4,
+                  change,
+                  land_area_1,
+                  land_area_1_2,
+                  population_density_1,
+                  incorporated_5),
+                parse_number))
+nj_municipalities
+```
+
+* Please use the `slice_max()` and `slice_min()` functions to find the municipality with the largest and smallest 2020 population (use the first of the two variables with Population 2020 in the original variable name). Just show the name, the county, and the 2020 population. (In case it's not clear, you'll almost certainly want to have one set of lines for the largest, and another set of lines for the smallest.)
+
+```{r}
+nj_municipalities |>
+  slice_max(population_2020_1, n = 1) |>
+  select(name, county, "Population 2020" = population_2020_1)
+
+nj_municipalities |>
+  slice_min(population_2020_1, n = 1) |>
+  select(name, county, "Population 2020" = population_2020_1)
+```
+
+* Let's finish this problem off with a nice plot.
+* First, make a boxplot of population density by county by using `geom_boxplot()`.
+
+```{r prob 1e}
+ggplot(nj_municipalities, aes(county, population_density_1)) +
+  geom_boxplot()
+```
+
+* Frankly, that's a little ugly. Please provide better axis labels (no underscores, proper capitalization). Please also add the line `theme(axis.text.x = element_text(angle = 45, hjust = 1))` to angle the county labels.
+
+```{r prob 1f}
+ggplot(nj_municipalities, aes(county, population_density_1)) +
+  geom_boxplot() +
+  labs(x = "County", y = "Population Density") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+* Alphabetical order is the most boring order. Please make the same plot, but arrange it by decreasing order of the median. 
+  - Hint 1: Think in terms of changes to the data more so than changes to the code to the plot.
+  - Hint 2: We had a similar plot issue in the Week 6 lecture on factors.
+* While you are at it, please adjust the y-axis labels so that the numbers include commas (ie, "60,000" not "60000").
+
+```{r prob 1g}
+nj_municipalities |>
+  mutate(county = fct_reorder(county, desc(population_density_1))) |>
+  ggplot(aes(county, population_density_1)) +
+  geom_boxplot() +
+  labs(x = "County", y = "Population Density") +
+  scale_y_continuous(labels = scales::comma) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+
+
+
+### Problem 2
+
+* The web page https://en.wikipedia.org/wiki/Jersey_Shore includes a table of towns along the shore, along with their counties, resident population, and percentage of property owned in-state. It is the *third* table on the page.
+* In the code chunk below, please scrape that table to a tibble called `shore_towns`. No need to clean it.
+
+
+```{r prob 2a}
+url_prob2 <- "https://en.wikipedia.org/wiki/Jersey_Shore"
+
+shore_towns <- url_prob2 |>
+  read_html() |>
+  html_table() |>
+  _[[3]]
+
+```
+
+* The code chunk below should give you a result like
+```
+  Town               County   Percentage `Resident\nPopulation 2020`
+  <chr>              <chr>    <chr>      <chr>                      
+1 Allenhurst         Monmouth 67.1%      472                        
+2 Asbury Park        Monmouth 88.4%      15,188                     
+```
+
+```{r prob 2a check}
+shore_towns |> 
+  head(n = 2)
+```
+
+* In the code chunk below, please reuse your code from above to create a function `prob2b()` that will scrape the *second* table of a Wikipedia page. (The function will work on any web page with at least two tables, not just Wikipedia pages.)
+  - You might want to review the slides about functions from Week 8.
+* The only argument should be `url`, for the url of the Wikipedia page.
+* The result should be an uncleaned tibble.
+* Confirm that your function works by applying it to https://en.wikipedia.org/wiki/List_of_counties_in_New_Jersey
+
+
+```{r prob 2b}
+prob2b <- function(url) {
+  url |>
+    read_html() |>
+    html_table() |>
+    _[[2]]
+}
+
+
+```
+
+* The code chunk below should give a result like
+```
+# A tibble: 2 × 11
+  County       `FIPS code[12]` `County seat[13]` `Largest City[14]` `Est.[13]` `Formed from[6][7]`
+  <chr>                  <int> <chr>             <chr>                   <int> <chr>              
+1 Atlantic Co…               1 Mays Landing      Egg Harbor Townsh…       1837 Gloucester County  
+2 Bergen Coun…               3 Hackensack        Hackensack 46,030        1683 One of four origin…
+# ℹ 5 more variables: `Named for[15]` <chr>, `Density (per mi2)` <chr>, `Pop.[16]` <chr>,
+#   `Area[13]` <chr>, Map <lgl>
+```
+
+```{r prob 2b check}
+prob2b("https://en.wikipedia.org/wiki/List_of_counties_in_New_Jersey") |> 
+  head(n = 2)
+```
+
+
+* Now please create a new function, `prob2c()`, that is just like `prob2b()` except that it has a second argument `table_number` that selects which table on the page to scrape.
+* The default value for `table_number` should be 2.
+
+```{r prob 2c}
+prob2c <- function(url, table_number = 2) {
+  url |>
+    read_html() |>
+    html_table() |>
+    _[[table_number]]
+}
+
+prob2c("https://en.wikipedia.org/wiki/List_of_counties_in_New_Jersey")
+```
+
+* In the code chunk below, the first few lines of `prob2c("https://en.wikipedia.org/wiki/List_of_counties_in_New_Jersey")` (with the argument `table_number` left unspecified) should be exactly the same as the first few lines you saw with  `prob2b("https://en.wikipedia.org/wiki/List_of_counties_in_New_Jersey")`.
+* The final line should give a result like
+```
+# A tibble: 7 × 5
+  `Race and Ethnicity[89]`        Alone Alone Total Total
+  <chr>                           <chr> <dbl> <chr> <dbl>
+1 White (non-Hispanic)            51.9% 51.9  54.5%  54.5
+2 Hispanic or Latino[b]           —     NA    21.6%  21.6
+3 African American (non-Hispanic) 12.4% 12.4  13.6%  13.6
+4 Asian                           10.2% 10.2  11.0%  11  
+5 Native American                 0.1%   0.1  0.7%    0.7
+6 Pacific Islander                0.02%  0.02 0.1%    0.1
+7 Other                           0.8%   0.8  1.8%    1.8
+```
+
+
+
+```{r prob 2c check}
+prob2c("https://en.wikipedia.org/wiki/New_Jersey", table_number = 7)
+```
+
+* All of these tables require some additional cleaning, but we will skip that here.
+
+### Problem 3
+
+* Please consider the dataset `messy_penguins`, which is a messy version of the `penguins` dataset.
+
+```{r}
+messy_penguins <- read_csv("data/messy-penguins.csv")
+
+glimpse(messy_penguins)
+
+```
+
+* Please clean this dataset.
+* To help out the TAs when it comes time for grading, please use a separate code chunk for each variable that you clean. For example, you might have one code chunk that cleans the `species` variable, another code chunk that cleans the `island` variable, and so on. 
+
+```{r species}
+count(messy_penguins, species, sort = TRUE)
+
+messy_penguins <- messy_penguins |>
+  mutate(
+    species = str_replace_all(species, "[^A-Za-z]", "")
+  )
+
+count(messy_penguins, species, sort =TRUE)
+
+```
+
+```{r island}
+count(messy_penguins, island, sort = TRUE)
+
+```
+
+```{r body_mass_g}
+count(messy_penguins, body_mass_g, sort = TRUE)
+
+messy_penguins <- messy_penguins |>
+  mutate(body_mass_g = parse_number(body_mass_g))
+
+summary(messy_penguins$body)
+
+```
+
+```{r sex}
+count(messy_penguins, sex, sort =TRUE)
+
+messy_penguins <- messy_penguins |>
+  mutate(
+    sex = str_to_lower(sex),
+    sex = case_when(
+      sex == "m" ~ "male",
+      sex == "f" ~ "female",
+      TRUE ~ sex
+    )
+  )
+
+count(messy_penguins, sex, sort =TRUE)
+
+```
+
+```{r year}
+count(messy_penguins, year, sort = TRUE)
+
+messy_penguins <- messy_penguins |>
+  mutate(
+    year = str_replace_all(year, "&", "8"),
+    year = as.numeric(year)
+  )
+
+count(messy_penguins, year, sort = TRUE)
+```
+
+```{r bill_length_mm}
+summary(messy_penguins$bill_length_mm)
+
+messy_penguins <- messy_penguins |>
+  mutate(bill_length_mm = if_else(bill_length_mm > 100, NA, bill_length_mm))
+
+summary(messy_penguins$bill_length_mm)
+
+```
+
+```{r bill_depth_mm}
+summary(messy_penguins$bill_depth_mm)
+
+messy_penguins <- messy_penguins |>
+  mutate(bill_depth_mm = if_else(bill_depth_mm > 100, NA, bill_depth_mm))
+
+summary(messy_penguins$bill_depth_mm)
+```
+
+```{r flipper_length_mm}
+summary(messy_penguins$flipper_length_mm)
+
+messy_penguins <- messy_penguins |>
+  mutate(flipper_length_mm = if_else(flipper_length_mm > 500, NA, flipper_length_mm))
+
+summary(messy_penguins$flipper_length_mm)
+
+```
+
+
+
+```{r clean_penguins}
+glimpse(messy_penguins)
+
+```
+
+## Finishing up
+
+* When you are done, be sure that you can knit your file to confirm that your code runs start to finish without errors. Besides modifying the code chunks, make sure you have replaced YOUR CODE HERE, YOUR NAME HERE, and YOUR ANSWER HERE appropriately. Be sure to sign the honor pledge below.
+
+* Finally, be sure that you have saved the final version of your file in Posit Cloud. Download the file to your own computer, and from there, upload the file to Canvas. 
+
+On my honor, I have neither received nor given any unauthorized assistance on this assignment.
+
+Rishi Sahadeo
+
